@@ -1,0 +1,192 @@
+/* Design Tokens - Auto-generated */
+/* Do not edit directly - modify tokens.json instead */
+
+/* === PRIMITIVES === */
+:root {
+  --primitive-color-slate-50: #F8FAFC;
+  --primitive-color-slate-100: #F1F5F9;
+  --primitive-color-slate-200: #E2E8F0;
+  --primitive-color-slate-300: #CBD5E1;
+  --primitive-color-slate-400: #94A3B8;
+  --primitive-color-slate-500: #64748B;
+  --primitive-color-slate-600: #475569;
+  --primitive-color-slate-700: #334155;
+  --primitive-color-slate-800: #1E293B;
+  --primitive-color-slate-900: #0F172A;
+  --primitive-color-slate-950: #020617;
+  --primitive-color-indigo-50: #EEF2FF;
+  --primitive-color-indigo-100: #E0E7FF;
+  --primitive-color-indigo-200: #C7D2FE;
+  --primitive-color-indigo-300: #A5B4FC;
+  --primitive-color-indigo-400: #818CF8;
+  --primitive-color-indigo-500: #6366F1;
+  --primitive-color-indigo-600: #4F46E5;
+  --primitive-color-indigo-700: #4338CA;
+  --primitive-color-indigo-800: #3730A3;
+  --primitive-color-indigo-900: #312E81;
+  --primitive-color-emerald-50: #ECFDF5;
+  --primitive-color-emerald-100: #D1FAE5;
+  --primitive-color-emerald-200: #A7F3D0;
+  --primitive-color-emerald-500: #10B981;
+  --primitive-color-emerald-600: #059669;
+  --primitive-color-emerald-700: #047857;
+  --primitive-color-rose-50: #FFF1F2;
+  --primitive-color-rose-100: #FFE4E6;
+  --primitive-color-rose-200: #FECDD3;
+  --primitive-color-rose-500: #F43F5E;
+  --primitive-color-rose-600: #E11D48;
+  --primitive-color-rose-700: #BE123C;
+  --primitive-color-amber-50: #FFFBEB;
+  --primitive-color-amber-100: #FEF3C7;
+  --primitive-color-amber-200: #FDE68A;
+  --primitive-color-amber-400: #FBBF24;
+  --primitive-color-amber-500: #F59E0B;
+  --primitive-color-amber-600: #D97706;
+  --primitive-color-amber-700: #B45309;
+  --primitive-color-violet-50: #F5F3FF;
+  --primitive-color-violet-100: #EDE9FE;
+  --primitive-color-violet-200: #DDD6FE;
+  --primitive-color-violet-500: #8B5CF6;
+  --primitive-color-violet-600: #7C3AED;
+  --primitive-color-violet-700: #6D28D9;
+  --primitive-color-pure-white: #FFFFFF;
+  --primitive-color-pure-black: #000000;
+  --primitive-spacing-xxs: 4px;
+  --primitive-spacing-xs: 8px;
+  --primitive-spacing-sm: 12px;
+  --primitive-spacing-md: 16px;
+  --primitive-spacing-lg: 24px;
+  --primitive-spacing-xl: 32px;
+  --primitive-spacing-xxl: 48px;
+  --primitive-radius-none: 0px;
+  --primitive-radius-sm: 6px;
+  --primitive-radius-md: 10px;
+  --primitive-radius-lg: 14px;
+  --primitive-radius-xl: 20px;
+  --primitive-radius-full: 9999px;
+  --primitive-stroke-none: 0px;
+  --primitive-stroke-thin: 1px;
+  --primitive-stroke-regular: 1.5px;
+  --primitive-stroke-bold: 2px;
+  --primitive-stroke-heavy: 3px;
+  --primitive-shadow-none: 0 0 0 transparent;
+  --primitive-shadow-xs: 1px 1px 0px #1E293B;
+  --primitive-shadow-sm: 2px 2px 0px #1E293B;
+  --primitive-shadow-md: 3px 3px 0px #1E293B;
+  --primitive-shadow-lg: 4px 4px 0px #1E293B;
+  --primitive-shadow-pressed: 0px 0px 0px #1E293B;
+  --primitive-fontSize-xs: 11px;
+  --primitive-fontSize-sm: 13px;
+  --primitive-fontSize-base: 15px;
+  --primitive-fontSize-md: 17px;
+  --primitive-fontSize-lg: 20px;
+  --primitive-fontSize-xl: 24px;
+  --primitive-fontSize-2xl: 30px;
+  --primitive-fontSize-3xl: 38px;
+  --primitive-fontSize-4xl: 48px;
+  --primitive-fontSize-display-operand: 45px;
+  --primitive-fontSize-display-operator: 36px;
+  --primitive-fontSize-keypad-digit: 24px;
+  --primitive-fontSize-keypad-action: 14px;
+}
+
+/* === SEMANTIC === */
+:root {
+  --color-background: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F1F5F9;
+  --color-surface-raised: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-primary: #4F46E5;
+  --color-primary-hover: #4338CA;
+  --color-primary-tint: #EEF2FF;
+  --color-primary-foreground: #FFFFFF;
+  --color-success: #059669;
+  --color-success-hover: #047857;
+  --color-success-tint: #ECFDF5;
+  --color-success-foreground: #FFFFFF;
+  --color-error: #E11D48;
+  --color-error-hover: #BE123C;
+  --color-error-tint: #FFF1F2;
+  --color-error-foreground: #FFFFFF;
+  --color-warning: #F59E0B;
+  --color-warning-hover: #D97706;
+  --color-warning-tint: #FFFBEB;
+  --color-warning-foreground: #FFFFFF;
+  --color-info: #7C3AED;
+  --color-info-tint: #F5F3FF;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #334155;
+  --color-text-muted: #64748B;
+  --color-text-inverse: #FFFFFF;
+  --color-border-hard: #1E293B;
+  --color-border-subtle: #E2E8F0;
+  --color-border-focus: #4F46E5;
+  --color-warning-text: #B45309;
+  --color-success-text: #047857;
+  --spacing-page-padding: 16px;
+  --spacing-card-padding: 16px;
+  --spacing-gap-compact: 8px;
+  --spacing-gap-standard: 12px;
+  --spacing-gap-section: 24px;
+  --border-width-default: 1.5px;
+  --border-width-bold: 2px;
+  --border-radius-card: 10px;
+  --border-radius-button: 6px;
+  --border-radius-chip: 9999px;
+  --elevation-card: 2px 2px 0px #1E293B;
+  --elevation-button: 2px 2px 0px #1E293B;
+  --elevation-popover: 3px 3px 0px #1E293B;
+  --elevation-pressed: 0px 0px 0px #1E293B;
+}
+
+/* === COMPONENTS === */
+:root {
+  --keypad-button-bg: #FFFFFF;
+  --keypad-button-border: #1E293B;
+  --keypad-button-shadow: 2px 2px 0px #1E293B;
+  --keypad-button-radius: 10px;
+  --keypad-button-text: #0F172A;
+  --keypad-action-bg: #F1F5F9;
+  --keypad-action-text: #334155;
+  --formula-arena-bg: #FFFFFF;
+  --formula-arena-border: #1E293B;
+  --formula-arena-shadow: 3px 3px 0px #1E293B;
+  --formula-arena-radius: 14px;
+  --formula-arena-operand-text: #0F172A;
+  --formula-arena-operator-text: #4F46E5;
+  --formula-arena-input-box-bg: #EEF2FF;
+  --formula-arena-input-box-border: #4F46E5;
+  --formula-arena-input-box-text: #4F46E5;
+  --banner-tip-bg: #FFFBEB;
+  --banner-tip-border: #F59E0B;
+  --banner-tip-shadow: 1px 1px 0px #1E293B;
+  --banner-tip-radius: 10px;
+  --banner-tip-text: #1E293B;
+  --progress-track-bg: #E2E8F0;
+  --progress-fill-primary: #4F46E5;
+  --progress-fill-streak: #F59E0B;
+  --progress-radius: 9999px;
+  --chip-default-bg: #FFFFFF;
+  --chip-default-border: #1E293B;
+  --chip-default-text: #0F172A;
+  --chip-selected-bg: #4F46E5;
+  --chip-selected-border: #1E293B;
+  --chip-selected-text: #FFFFFF;
+  --chip-shadow: 1px 1px 0px #1E293B;
+  --chip-radius: 9999px;
+}
+
+/* === DARK MODE === */
+.dark {
+  --color-background: #0F172A;
+  --color-surface: #1E293B;
+  --color-surface-subtle: #334155;
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #94A3B8;
+  --color-border-hard: #F8FAFC;
+  --color-border-subtle: #475569;
+  --elevation-card: 2px 2px 0px #F8FAFC;
+  --elevation-button: 2px 2px 0px #F8FAFC;
+}

@@ -32,8 +32,20 @@ Follow this 5-stage pipeline for reliable, deterministic Figma MCP operations:
 ```
 
 ### Stage 1: Context & Positioning
-1. Query `get_viewport` or `get_selection` to determine `(x, y)` coordinates for new elements.
-2. If working on a specific page, verify with `get_pages` or switch via `navigate_to_page`.
+1. Identify the target parent (page, section, or frame) and verify the page with `get_pages`,
+   switching via `navigate_to_page` if needed.
+2. **Measure, do not guess, the placement:**
+   - `get_node(parent)` → record the parent's absolute box `x, y, width, height`.
+   - `get_node(parent, depth=1)` → record every sibling's box. These are the occupied rectangles.
+   - Compute the free slot: for a row of screens, `x = max(sibling.x + sibling.width) + GUTTER` at
+     the row's shared `y`. Measure the gutter already used between siblings; do not invent one.
+     With no siblings, use the parent's padding.
+3. `get_viewport` / `get_selection` tell you where the *human is looking* or what they have
+   selected. That is useful context, **not** a placement decision. Never derive `(x, y)` from the
+   viewport, and never place at `(0, 0)`.
+4. Remember that `x/y` only apply to a node placed directly on a page or section. **Inside an
+   auto-layout parent, coordinates are ignored** — child order, `itemSpacing`, padding and
+   alignment are the position.
 
 ### Stage 2: Structure & Auto-Layout
 1. **Container Frame:** Create parent container using `create_frame(name, x, y, width, height)`.
@@ -71,6 +83,10 @@ Follow this 5-stage pipeline for reliable, deterministic Figma MCP operations:
 ### Stage 5: Bounds & Visual Verification
 1. Inspect modified nodes using `get_node(node_id)` to confirm sizing, positioning, and auto-layout bounds.
 2. Ensure text nodes have appropriate resizing behavior (`"AUTO_WIDTH"`, `"AUTO_HEIGHT"`, or `"FIXED"`).
+3. Read the new top-level frame's absolute box and assert it does **not** intersect any sibling
+   rectangle recorded in Stage 1. Overlap is a failure — move the frame and re-verify.
+4. Report node ids, separating what you **created or modified** from what already existed. Listing
+   pre-existing nodes as your own output is a false report.
 
 ---
 
@@ -102,9 +118,24 @@ Follow this 5-stage pipeline for reliable, deterministic Figma MCP operations:
 
 ---
 
+## 3b. Tools observed on this server beyond the recipes above
+
+Confirmed live against `figma_mcp_design` on 2026-08-28, in addition to the tools named above:
+
+| Tool | Use |
+| :--- | :--- |
+| `set_corner_radius(node_id, radius)` | radius as its own call, rather than a `create_frame` option |
+| `set_effects(node_id, effects)` | drop shadows and other effects |
+| `clone_node(node_id, ...)` | duplicate an existing node (icons, pills) instead of rebuilding it |
+| `bind_variable_to_node(node_id, variable_id, field)` | confirmed working from a subagent |
+| `navigate_to_page(page_id)` / page deletion | **destructive — never delete a page without explicit authorisation in the dispatch** |
+
+Prefer `clone_node` over rebuilding a component that already exists in the file: it inherits the
+original's styling and variable bindings, which is both cheaper and less drift-prone.
+
 ## 4. MCP Error Prevention Checklist
 
-- [ ] **Check coordinates:** Do not spawn frames at `(0, 0)` if existing designs exist elsewhere; use `get_viewport` or position relative to target frames.
+- [ ] **Check coordinates:** Never spawn frames at `(0, 0)`, and never position from `get_viewport`. Compute the slot from the parent box and the sibling extents (Stage 1), then after building assert the new frame does not intersect any sibling.
 - [ ] **Avoid layout collapse:** When setting auto-layout on existing children, reparent them cleanly instead of stacking coordinate offsets.
 - [ ] **Verify color format:** Figma API expects RGB channels normalized between `0.0` and `1.0` (e.g., `#8B5CF6` $\to$ `{ r: 0.545, g: 0.361, b: 0.965 }`).
 - [ ] **Ensure font availability:** Use standard web/Google fonts (e.g. Inter, Roboto, Plus Jakarta Sans, Atkinson Hyperlegible) to prevent font loading errors.

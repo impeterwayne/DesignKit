@@ -1,0 +1,29 @@
+{
+  "stop-verifier": {
+    "_comment": "Holds a registered goal loop open until its goals hold. Ported from AndroidHarnessAGY unchanged except for its fixture domain (token validation instead of Gradle). Inert unless the stopping conversation OWNS a loop under .agents/state/loop/ -- so it is opt-in by construction (someone ran `loop.py create-goals`) and cannot fight subagents, which do not own their parent's loop. Verification validates the RECORD, never re-runs the work: a recorded non-zero exit code under a 'complete' goal, a missing evidence artifact, or goals.json drifting from the ledger each block the stop. Fails open (prints {\"decision\":\"stop\"}) on any error. Escape hatch without editing config: `python .agents/hooks/stop_verifier.py --off` (also --on, --status, --clear [--session X]). Verified: 52 fixtures pass in this repo.",
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/stop_verifier.py",
+        "timeout": 20
+      }
+    ]
+  },
+  "root-write-guard": {
+    "_comment": "Enforcement half of rules/orchestrate.md: denies writes to SOURCE files (py/js/cjs/ts/html/css/svg/json/csv/yaml/sh/ps1) when the calling conversation is the ROOT session, and passes them for delegates -- so the human's session must dispatch worker-quick/worker-deep instead of editing. Docs, specs, briefs and Markdown are never gated; the invariant is about produced artifacts, not prose. hooks.json, mcp_config.json, package.json, tsconfig.json, goals.json and requirements.txt are exempt (harness wiring and the loop contract). Root/delegate is decided by scanning sibling brain dirs for a parent's 'Created the following subagents' record naming this conversationId. Fails open on any error. DISABLED BY DEFAULT in DesignKit -- unlike the Android repo, a lot of work here is one-file token and copy edits the human reasonably makes directly. Flip `enabled` to true (or run `python .agents/hooks/write_guard.py --on` after enabling) once the worker roster is doing the writing. Verified: 36 fixtures pass in this repo.",
+    "enabled": false,
+    "PreToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/write_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

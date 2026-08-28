@@ -12,3 +12,7 @@ ENV/
 *.swp
 *.swo
 .DS_Store
+
+# Target repos / Junctions
+AIMentalMath/
+AndroidHarnessAGY/
