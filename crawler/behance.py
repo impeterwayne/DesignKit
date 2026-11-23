@@ -8,6 +8,7 @@ import json
 import logging
 import re
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 from bs4 import BeautifulSoup
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
 
@@ -431,6 +432,13 @@ class BehanceCrawler:
             raw_metadata={"project_id": project_state.get("id"), "slug": project_state.get("slug")} if project_state else {},
         )
 
+    @staticmethod
+    def build_search_url(keyword: str) -> str:
+        """Build a Behance search URL with normalized whitespace and percent-encoding."""
+        normalized = re.sub(r"\s+", " ", keyword.strip())
+        encoded_keyword = quote(normalized, safe="")
+        return f"{BEHANCE_SEARCH_URL}/{encoded_keyword}"
+
     async def search(self, keyword: str, max_pages: int = 1) -> List[SearchItem]:
         """Search Behance for a keyword using dynamic infinite scrolling."""
         browser_cfg = self._get_browser_config()
@@ -455,7 +463,7 @@ class BehanceCrawler:
 
         logger.info(f"[Behance] Searching for '{keyword}' with {scroll_steps} infinite scroll steps...")
 
-        url = f"{BEHANCE_SEARCH_URL}/{keyword}"
+        url = self.build_search_url(keyword)
         async with AsyncWebCrawler(config=browser_cfg) as crawler:
             result = await crawler.arun(url, config=run_cfg)
 

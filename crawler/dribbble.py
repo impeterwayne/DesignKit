@@ -8,6 +8,7 @@ import json
 import logging
 import re
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 from bs4 import BeautifulSoup
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
 
@@ -376,6 +377,16 @@ class DribbbleCrawler:
             raw_metadata={"og_image": meta_data.get("og:image")},
         )
 
+    @staticmethod
+    def build_search_url(keyword: str, page: int = 1) -> str:
+        """Build a Dribbble search URL with normalized slug and safe encoding."""
+        slug = re.sub(r"\s*-\s*|\s+", "-", keyword.strip())
+        encoded_keyword = quote(slug, safe="")
+        url = f"{DRIBBLE_SEARCH_URL}/{encoded_keyword}"
+        if page > 1:
+            url = f"{url}?page={page}"
+        return url
+
     async def search(self, keyword: str, max_pages: int = 1) -> List[SearchItem]:
         """Search Dribbble for a keyword across multiple pages."""
         all_items: List[SearchItem] = []
@@ -386,9 +397,7 @@ class DribbbleCrawler:
 
         async with AsyncWebCrawler(config=browser_cfg) as crawler:
             for page in range(1, max_pages + 1):
-                url = f"{DRIBBLE_SEARCH_URL}/{keyword}"
-                if page > 1:
-                    url = f"{url}?page={page}"
+                url = self.build_search_url(keyword, page=page)
 
                 logger.info(f"[Dribbble] Fetching search page {page}: {url}")
                 result = await crawler.arun(url, config=run_cfg)

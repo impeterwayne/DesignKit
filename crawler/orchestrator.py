@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from crawler.behance import BehanceCrawler
 from crawler.config import CrawlerConfig
-from crawler.downloader import download_detail_media
+from crawler.downloader import download_detail_media, sanitize_filename
 from crawler.dribbble import DribbbleCrawler
 from crawler.markdown_generator import export_markdown_files, generate_master_index_markdown
 from crawler.models import CrawlResult, DetailItem, PlatformCrawlResult, SearchItem
@@ -152,7 +152,8 @@ class DesignCrawlerManager:
         )
 
         # Export platform results
-        prefix = f"{platform_name}_{keyword}"
+        safe_keyword = sanitize_filename(keyword)
+        prefix = f"{platform_name}_{safe_keyword}"
         self._export_to_json(search_items, self.output_dir / f"{prefix}_search.json")
         self._export_search_csv(search_items, self.output_dir / f"{prefix}_search.csv")
 
@@ -203,7 +204,8 @@ class DesignCrawlerManager:
         )
 
         # Save aggregated master report
-        agg_file = self.output_dir / f"all_{self.config.keyword}_summary.json"
+        safe_keyword = sanitize_filename(self.config.keyword)
+        agg_file = self.output_dir / f"all_{safe_keyword}_summary.json"
         self._export_to_json(aggregated, agg_file)
 
         return aggregated

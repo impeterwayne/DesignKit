@@ -8,6 +8,7 @@ import asyncio
 import logging
 import sys
 from pathlib import Path
+from typing import Optional
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -27,7 +28,7 @@ logging.getLogger("crawl4ai").setLevel(logging.INFO)
 console = Console()
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(
         description="High-performance Crawl4AI crawler for Behance and Dribbble.",
@@ -36,8 +37,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-k", "--keyword",
         type=str,
+        nargs="+",
         default="neubrutalism",
-        help="Search keyword (e.g. neubrutalism, brutalism, mobile-ui)",
+        help="Search keyword (e.g. neubrutalism, 'mobile ui', mobile ui, dark-mode)",
     )
     parser.add_argument(
         "-p", "--platform",
@@ -87,7 +89,10 @@ def parse_args() -> argparse.Namespace:
         dest="headless",
         help="Run browser with visible UI window",
     )
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    raw_keyword = " ".join(args.keyword) if isinstance(args.keyword, list) else args.keyword
+    args.keyword = " ".join(raw_keyword.split())
+    return args
 
 
 def display_banner(config: CrawlerConfig) -> None:
