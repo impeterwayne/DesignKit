@@ -13,7 +13,7 @@ different failure modes.
 
 ```
 design-analyzer   read-only   brief / reference / existing Figma node  ->  docs/<topic>/design-spec.md
-asset-generator   writes      the spec's asset list                    ->  assets/**  (icons, logos, imagery, tokens)
+asset-generator   writes      iconify MCP + generators from spec       ->  assets/**  (icons, logos, imagery, tokens)
 figma-builder     builds      the spec + tokens                        ->  Figma nodes (verified with get_node)
 ```
 
@@ -35,6 +35,9 @@ Stages 2 and 3 target disjoint things — repo files versus Figma nodes — so d
 **Never `get_document` on a real file.** A full tree dump is how a run dies halfway through a
 layout with nothing to show. If you think you need the whole document, you need
 `search_nodes` instead.
+
+For `iconify` MCP, use `search_icons(query, prefix, limit)` with a small `limit` (10–20) and
+`get_icon_set(set)` rather than dumping `get_all_icon_sets` (200+ collections).
 
 ## When a Figma URL or node-id appears
 

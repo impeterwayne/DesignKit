@@ -87,7 +87,9 @@ PROJECT_ROOT = HOOKS_DIR.parent.parent
 def in_project(path: str) -> bool:
     """True if path resolves inside the project that owns this hook. Errs toward True."""
     try:
-        Path(path).resolve().relative_to(PROJECT_ROOT.resolve())
+        p = Path(path)
+        resolved = (p if p.is_absolute() else PROJECT_ROOT / p).resolve()
+        resolved.relative_to(PROJECT_ROOT.resolve())
         return True
     except ValueError:
         return False
@@ -234,9 +236,10 @@ def hook_mode() -> None:
                 "reason": (
                     f"This session delegates code changes; it does not make them. "
                     f"{Path(path).name} must be written by a worker subagent.\n"
-                    "  invoke_subagent(TypeName='worker-quick')  one file, mechanical\n"
-                    "  invoke_subagent(TypeName='worker-deep')   multi-file, or needs a script run\n"
-                    "Give the worker the goal, the constraints, and the file paths; then "
+                    "  invoke_subagent(TypeName='executor')         file edits, token updates, scripts, refactors\n"
+                    "  invoke_subagent(TypeName='asset-generator')  generated icons, logos, imagery, tokens\n"
+                    "  invoke_subagent(TypeName='figma-builder')    HTML deliverables (decks, banners, social)\n"
+                    "Give the subagent the goal, the constraints, and the file paths; then "
                     "verify its result with view_file.\n"
                     "To lift this for the session: run "
                     "`python .agents/hooks/write_guard.py --off`."
@@ -375,7 +378,7 @@ def self_test() -> int:
             "toolCall": {"name": "write_to_file", "args": {"TargetFile": "crawler/A.py"}},
         })
         check("root writing source is denied", deny.get("decision") == "deny")
-        check("denial names the workers", "worker-quick" in (deny.get("reason") or ""))
+        check("denial names the executor", "executor" in (deny.get("reason") or ""))
 
         allow_child = run_hook({
             "conversationId": child,

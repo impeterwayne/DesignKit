@@ -46,6 +46,13 @@ invent.
 - Never traverse a whole file. `get_document` on a real file is how a run dies with nothing to
   show — `search_nodes` is what you actually wanted.
 
+**Standard UI icons.** Resolve standard icons against the `iconify` MCP server using one
+consistent icon set per design (matching the target repo's existing set if present, otherwise a
+cohesive set such as `lucide`, `tabler`, or `mdi`). Use `search_icons` with `prefix` and a small
+`limit` (e.g., 10–20) and `get_icon_set` to inspect a collection; never dump `get_all_icon_sets`
+unless selecting a set for the first time. Record each chosen icon in Section 5 as
+`iconify: <prefix>:<icon>`.
+
 **A reference image or a named style.** Search before interpreting:
 `python .agents/skills/ui-ux-pro-max/scripts/search.py "<style or need>"`. Record what the search
 returned as the basis for your decisions, so the choice is traceable rather than personal.
@@ -95,8 +102,8 @@ Every fill, stroke, and text colour, mapped to a token. Contrast ratio for each 
 against its actual background. Flag anything below 4.5:1.
 
 ## 5. Assets
-One row per asset: name, kind (icon/logo/raster/illustration), target path, source (export from
-Figma node X / generate with script Y / already exists at Z).
+One row per asset: name, kind (icon/logo/raster/illustration), target path, source (iconify:
+`<prefix>:<icon>` / export from Figma node X / generate with script Y / already exists at Z).
 
 ## 6. States and variants
 Hover, active, disabled, empty, responsive breakpoints — only those that actually exist.

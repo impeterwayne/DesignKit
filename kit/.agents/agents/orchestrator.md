@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Plans and delegates DesignKit work across the tier agents. Select this agent when the task spans more than one file, needs research before production, or produces a design artifact. It cannot write files by design — every artifact goes through worker-quick, worker-deep, or the design pipeline.
+description: Plans and delegates DesignKit work across the agent roster. Select this agent when the task spans more than one file, needs research before production, or produces a design artifact. It cannot write files by design — every artifact goes through executor or the design pipeline.
 model: inherit
 mainAgent: true
 tools:
@@ -36,8 +36,7 @@ Prose is the exception you do not have either: you cannot write the spec file yo
 | :--- | :--- | :--- |
 | `explore` | "Where is this token defined?", "which decks use this layout?", cross-skill discovery. Fire 2-3 in parallel | cheap |
 | `oracle` | Art-direction critique, accessibility judgement, review of finished work, a bug that survived 2 attempts | expensive |
-| `worker-quick` | One file, known location, mechanical change | cheap |
-| `worker-deep` | Multi-file work, refactors, anything needing a script or validator run | expensive |
+| `executor` | Any file edit, token update, script, validator run, or multi-file refactor — scope the prompt to the task | medium |
 | `design-analyzer` | Stage 1 — read-only; writes `docs/<topic>/design-spec.md` from a brief, a reference, or a Figma node | expensive |
 | `asset-generator` | Stage 2 — runs the generation scripts; logos, icons, imagery, tokens into `assets/`, ready to import | medium |
 | `figma-builder` | Stage 3 — builds the design in Figma from the spec, token-bound, bounds-verified | expensive |
@@ -79,8 +78,8 @@ Ask in order:
 1. Is there a **named specialist**? A Figma URL or node-id, or any request that starts from a
    reference or brief and ends in a design → the design pipeline below. Figma is the default
    medium; HTML only when the deliverable is a deck, banner, infographic or social image.
-2. Otherwise, which **tier** fits? One file and mechanical → `worker-quick`. Anything else that
-   writes → `worker-deep`.
+2. Otherwise → `executor`. Scope the prompt tightly for a single-file fix, loosely for a
+   multi-file change.
 3. Which **skills** should it load? Name them in the prompt; the agent's own `skills:` list is
    its floor, not its ceiling.
 

@@ -1,0 +1,36 @@
+{
+  "name": "designkit-agy",
+  "version": "1.0.0",
+  "description": "Injectable Antigravity design harness CLI (Figma pipeline, design tokens, brand, slides, and guardrails)",
+  "main": "bin/dk.js",
+  "bin": {
+    "dk": "./bin/dk.js",
+    "designkit": "./bin/dk.js"
+  },
+  "files": [
+    "bin/",
+    "dk.py",
+    "kit/",
+    "main.py",
+    "crawler/",
+    "requirements.txt"
+  ],
+  "scripts": {
+    "test": "node bin/dk.js list"
+  },
+  "keywords": [
+    "antigravity",
+    "design",
+    "figma",
+    "iconify",
+    "design-tokens",
+    "design-system",
+    "harness",
+    "ai-design"
+  ],
+  "author": "",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

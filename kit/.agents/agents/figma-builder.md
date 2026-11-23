@@ -128,8 +128,9 @@ existed in the file. Listing pre-existing nodes as your output is a false report
 
 - Do not spawn frames at `(0, 0)`, and do not position from `get_viewport`. Position from the
   parent box and the sibling extents, per the positioning protocol above.
-- No Unicode characters or emoji standing in for icons. Use vector shapes or an asset from
-  stage 2.
+- No Unicode characters or emoji standing in for icons. Use vector shapes, an icon asset from
+  stage 2 (`assets/icons/<name>.svg`), or the exact `iconify: <prefix>:<icon>` named in the spec
+  (never mix icon sets).
 - Convert hex to normalised RGB carefully: `#8B5CF6` → `{ r: 0.545, g: 0.361, b: 0.965 }`.
 - Reparent, then set auto-layout. Not the other way round.
 
@@ -142,6 +143,8 @@ target is HTML instead of Figma. In that mode:
   for spacing, no inline font stacks.
 - Output to `assets/designs/<type>/<name>-<yymmdd>.html`. Never `output/` — that is regenerated
   crawler data.
+- Standard icons specified as `iconify: <prefix>:<icon>` can be inlined from stage 2's SVG or
+  resolved via the `iconify` MCP server, sticking to the spec's single icon set.
 - Verify with `python .agents/skills/design-system/scripts/html-token-validator.py <file>`
   (exit 0) and `grep -nE '#[0-9a-fA-F]{3,8}' <file>` (empty). Record both exit codes.
 

@@ -15,8 +15,8 @@ a **read-only source of truth**: read the screens, the design system, the routes
 understand what exists today, then write your findings into DesignKit as a spec. A code change is
 a recommendation in your report, never an edit.
 
-The one exception is DesignKit's own code — `crawler/`, `main.py`, and the skill scripts under
-`.agents/skills/**/scripts/`. That is this project's own source and is ordinary work.
+The one exception is the kit's own skill scripts under `.agents/skills/**/scripts/`. That is
+harness tooling and is ordinary work.
 
 ## 2. Tokens are the single source of truth
 - `assets/design-tokens.json` holds the three-layer definition (primitive → semantic → component);
@@ -46,7 +46,7 @@ a render or a `get_node` is not.
 ## 4. Output layout
 - **Figma** — the design itself. Report page name and node ids so the next run can find it.
 - `docs/<topic>/design-spec.md` — the spec a build is executed from. Prose and tables, committed.
-- `assets/icons|logos|images/` — generated source assets, imported into Figma
+- `assets/icons|logos|images/` — Iconify-sourced and generated source assets, imported into Figma
 - `assets/design-tokens.{json,css}` — token source and generated CSS
 - `assets/designs/<type>/<name>-<yymmdd>.html` — HTML deliverables, when the artifact is a deck,
   banner, infographic or social image rather than app UI
@@ -61,12 +61,17 @@ a render or a `get_node` is not.
   (`python .agents/skills/ui-ux-pro-max/scripts/search.py "<style>"`) before inventing an
   interpretation of it.
 
-## 6. Figma MCP hygiene
-- Never `get_document` on a real file. `search_nodes` and `get_node(depth=2)` instead.
-- Normalised RGB (0.0–1.0), converted carefully from hex.
-- Standard web or Google fonts, so they actually load.
-- No Unicode characters or emoji standing in for icons — vector shapes or a generated asset.
-- Reparent children into an auto-layout parent; never stack coordinate offsets inside one.
+## 6. MCP hygiene (Figma & Iconify)
+- **Figma (`figma_mcp_design`):**
+  - Never `get_document` on a real file. `search_nodes` and `get_node(depth=2)` instead.
+  - Normalised RGB (0.0–1.0), converted carefully from hex.
+  - Standard web or Google fonts, so they actually load.
+  - No Unicode characters or emoji standing in for icons — vector shapes or a generated/Iconify asset.
+  - Reparent children into an auto-layout parent; never stack coordinate offsets inside one.
+- **Iconify (`iconify`):**
+  - Prefer `iconify` MCP over custom SVG generation for standard UI icons.
+  - Use one consistent icon set per design; scope `search_icons` with `prefix` and a small `limit`
+    (e.g., 10–20), and avoid dumping `get_all_icon_sets` unless choosing a new set.
 
 ## 7. Secrets
 Cookies under `cookies/` are secrets — never echo their contents, never commit new ones. API

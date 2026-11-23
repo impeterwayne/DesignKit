@@ -53,7 +53,7 @@ depends on another's output. Flood in parallel, then cross-validate.
 | A style, palette, font pairing, UX rule, chart type | `python .agents/skills/ui-ux-pro-max/scripts/search.py "<query>"` |
 | A slide layout or strategy already catalogued | `python .agents/skills/design-system/scripts/search-slides.py "<query>"` |
 | Which skill owns a capability | `grep_search` the capability across `.agents/skills/*/SKILL.md` |
-| Crawler behaviour, models, output shape | `crawler/*.py`, `main.py`, `output/` structure |
+| Skill scripts, tokens, generators | `.agents/skills/*/scripts/`, `assets/design-tokens.{json,css}` |
 | What changed recently | `git log --oneline -20`, `git diff --stat` |
 
 The skills carry their own searchable data. Grepping a CSV by hand when the skill ships a BM25
