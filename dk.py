@@ -22,7 +22,7 @@ tracked by git.
     python dk.py worktree add <path> [git args]
                                      git worktree add, then install the same kit
     python dk.py crawl [crawler args...]
-                                     crawl Behance and Dribbble via main.py
+                                     crawl Behance, Dribbble, Pinterest, Google Fonts, and Mobbin via main.py
 
 Stdlib only. Run `python dk.py <command> --help` for flags.
 """
@@ -72,11 +72,11 @@ MERGEABLE = ("hooks.json",)
 PROFILES: dict[str, dict[str, list[str]]] = {
     "figma": {
         "skills": [
-            "figma-design-workflow", "design-system", "ui-ux-pro-max",
+            "figma-design-workflow", "icon-search", "design-system", "ui-ux-pro-max",
             "brand", "design", "lean", "loop",
         ],
         "agents": [
-            "orchestrator", "explore", "oracle",
+            "orchestrator", "explore", "icon-scout", "oracle",
             "design-analyzer", "asset-generator", "figma-builder",
         ],
         "rules": ["design", "pipeline", "lean"],
@@ -84,9 +84,9 @@ PROFILES: dict[str, dict[str, list[str]]] = {
     "brand": {
         "skills": [
             "brand", "design", "design-system", "banner-design", "slides",
-            "ui-styling", "ui-ux-pro-max", "lean", "loop",
+            "ui-styling", "ui-ux-pro-max", "icon-search", "lean", "loop",
         ],
-        "agents": ["orchestrator", "explore", "oracle", "executor"],
+        "agents": ["orchestrator", "explore", "icon-scout", "oracle", "executor"],
         "rules": ["design", "lean"],
     },
     "minimal": {
@@ -538,7 +538,7 @@ def default_mcp(selection: dict) -> list[str]:
     for name in available_mcp_servers():
         if name == MCP_ALIASES["figma"] and agents & {"design-analyzer", "figma-builder"}:
             servers.append(name)
-        elif name == MCP_ALIASES["iconify"] and agents & {"design-analyzer", "asset-generator", "figma-builder"}:
+        elif name == MCP_ALIASES["iconify"] and agents & {"icon-scout", "design-analyzer", "asset-generator", "figma-builder"}:
             servers.append(name)
         elif name not in MCP_ALIASES.values():
             servers.append(name)
@@ -1072,7 +1072,7 @@ def do_list(args) -> int:
     for name, (pdir, _) in mcp_plugin_map().items():
         short = mcp_short(name)
         rule = ("on when design-analyzer or figma-builder ships" if short == "figma"
-                else "on when design-analyzer, asset-generator, or figma-builder ships" if short == "iconify"
+                else "on when icon-scout, design-analyzer, asset-generator, or figma-builder ships" if short == "iconify"
                 else "on by default")
         print(f"  {short:<10} {rule} (plugins/{pdir})")
     return 0
@@ -1209,7 +1209,7 @@ def main(argv: list[str]) -> int:
     p_mcp.add_argument("--target", default=".", help="target directory (default: .)")
 
     sub.add_parser("list", help="show available components, profiles, and MCP servers")
-    sub.add_parser("crawl", add_help=False, help="crawl Behance and Dribbble via main.py")
+    sub.add_parser("crawl", add_help=False, help="crawl Behance, Dribbble, Pinterest, Google Fonts, and Mobbin via main.py")
 
     if argv and argv[0] == "crawl":
         return do_crawl(argv[1:])

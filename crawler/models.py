@@ -36,7 +36,7 @@ class InteractionStats(BaseModel):
 
 class SearchItem(BaseModel):
     """Summary item extracted from search results page."""
-    platform: str  # "dribbble" or "behance"
+    platform: str  # "dribbble", "behance", "pinterest", "google_fonts", or "mobbin"
     id: str
     title: str
     url: str
@@ -49,7 +49,7 @@ class SearchItem(BaseModel):
 
 class DetailItem(BaseModel):
     """Full detail item extracted from project / shot page."""
-    platform: str  # "dribbble" or "behance"
+    platform: str  # "dribbble", "behance", "pinterest", "google_fonts", or "mobbin"
     id: str
     title: str
     url: str

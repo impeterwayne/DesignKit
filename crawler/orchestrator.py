@@ -11,11 +11,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from crawler.behance import BehanceCrawler
-from crawler.config import CrawlerConfig
+from crawler.config import CrawlerConfig, MOBBIN_DEFAULT_DETAIL_LIMIT, PINTEREST_DEFAULT_DETAIL_LIMIT, normalize_platform
 from crawler.downloader import download_detail_media, sanitize_filename
 from crawler.dribbble import DribbbleCrawler
+from crawler.google_fonts import GoogleFontsCrawler
 from crawler.markdown_generator import export_markdown_files, generate_master_index_markdown
+from crawler.mobbin import MobbinCrawler
 from crawler.models import CrawlResult, DetailItem, PlatformCrawlResult, SearchItem
+from crawler.pinterest import PinterestCrawler
 
 logger = logging.getLogger("crawler.orchestrator")
 
@@ -33,6 +36,18 @@ class DesignCrawlerManager:
             page_timeout_ms=config.page_timeout_ms,
         )
         self.behance = BehanceCrawler(
+            headless=config.headless,
+            page_timeout_ms=config.page_timeout_ms,
+        )
+        self.pinterest = PinterestCrawler(
+            headless=config.headless,
+            page_timeout_ms=config.page_timeout_ms,
+        )
+        self.google_fonts = GoogleFontsCrawler(
+            headless=config.headless,
+            page_timeout_ms=config.page_timeout_ms,
+        )
+        self.mobbin = MobbinCrawler(
             headless=config.headless,
             page_timeout_ms=config.page_timeout_ms,
         )
@@ -105,24 +120,51 @@ class DesignCrawlerManager:
         start_time = time.time()
         keyword = self.config.keyword
         errors: List[str] = []
+        platform_name = normalize_platform(platform_name)
 
-        crawler_instance = self.dribbble if platform_name == "dribbble" else self.behance
+        crawler_map = {
+            "dribbble": self.dribbble,
+            "behance": self.behance,
+            "pinterest": self.pinterest,
+            "google_fonts": self.google_fonts,
+            "mobbin": self.mobbin,
+        }
+        if platform_name not in crawler_map:
+            raise ValueError(
+                f"Unknown platform: '{platform_name}'. Must be 'dribbble', 'behance', 'pinterest', 'google_fonts', or 'mobbin'"
+            )
+        crawler_instance = crawler_map[platform_name]
 
         search_items: List[SearchItem] = []
         detail_items: List[DetailItem] = []
 
+        detail_limit = self.config.get_detail_limit(platform_name)
+
         try:
             # 1. Search phase
-            search_items = await crawler_instance.search(
-                keyword=keyword,
-                max_pages=self.config.max_search_pages,
-            )
+            if platform_name == "pinterest" and detail_limit > PINTEREST_DEFAULT_DETAIL_LIMIT:
+                search_items = await crawler_instance.search(
+                    keyword=keyword,
+                    max_pages=self.config.max_search_pages,
+                    min_items=detail_limit,
+                )
+            elif platform_name == "mobbin" and detail_limit > MOBBIN_DEFAULT_DETAIL_LIMIT:
+                search_items = await crawler_instance.search(
+                    keyword=keyword,
+                    max_pages=self.config.max_search_pages,
+                    min_items=detail_limit,
+                )
+            else:
+                search_items = await crawler_instance.search(
+                    keyword=keyword,
+                    max_pages=self.config.max_search_pages,
+                )
 
             # 2. Detail phase
-            if self.config.detail_limit > 0 and search_items:
+            if detail_limit > 0 and search_items:
                 detail_items = await crawler_instance.crawl_details(
                     search_items=search_items,
-                    limit=self.config.detail_limit,
+                    limit=detail_limit,
                     concurrency=self.config.concurrency,
                 )
 
@@ -160,22 +202,26 @@ class DesignCrawlerManager:
         if detail_items:
             self._export_to_json(detail_items, self.output_dir / f"{prefix}_details.json")
             self._export_detail_csv(detail_items, self.output_dir / f"{prefix}_details.csv")
-            export_markdown_files(detail_items, self.output_dir)
+            export_markdown_files(detail_items, self.output_dir, keyword=keyword)
 
         return result
 
     async def run(self) -> CrawlResult:
         """Run the configured crawling pipeline."""
         start_time = time.time()
-        platform_choice = self.config.platform.lower()
+        platform_choice = normalize_platform(self.config.platform)
 
         platforms_to_run = []
-        if platform_choice in ["all", "both"]:
+        if platform_choice == "all":
+            platforms_to_run = ["dribbble", "behance", "pinterest", "google_fonts", "mobbin"]
+        elif platform_choice == "both":
             platforms_to_run = ["dribbble", "behance"]
-        elif platform_choice in ["dribbble", "behance"]:
+        elif platform_choice in ["dribbble", "behance", "pinterest", "google_fonts", "mobbin"]:
             platforms_to_run = [platform_choice]
         else:
-            raise ValueError(f"Unknown platform: '{platform_choice}'. Must be 'all', 'dribbble', or 'behance'")
+            raise ValueError(
+                f"Unknown platform: '{platform_choice}'. Must be 'all', 'dribbble', 'behance', 'pinterest', 'google_fonts', or 'mobbin'"
+            )
 
         platform_results: Dict[str, PlatformCrawlResult] = {}
         all_detail_items: List[DetailItem] = []

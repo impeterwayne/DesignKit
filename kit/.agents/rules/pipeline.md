@@ -37,7 +37,8 @@ layout with nothing to show. If you think you need the whole document, you need
 `search_nodes` instead.
 
 For `iconify` MCP, use `search_icons(query, prefix, limit)` with a small `limit` (10–20) and
-`get_icon_set(set)` rather than dumping `get_all_icon_sets` (200+ collections).
+`get_icon_set(set)` rather than dumping `get_all_icon_sets` (200+ collections). Use `icon-scout`
+with `skills/icon-search` when scouting icons for implementation across Figma, Web, Android, or iOS.
 
 ## When a Figma URL or node-id appears
 

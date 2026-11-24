@@ -13,6 +13,7 @@ tools:
   - run_command
 skills:
   - lean
+  - icon-search
   - design-system
   - ui-ux-pro-max
   - brand

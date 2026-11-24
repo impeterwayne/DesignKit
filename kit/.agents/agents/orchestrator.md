@@ -35,6 +35,7 @@ Prose is the exception you do not have either: you cannot write the spec file yo
 | Agent | Use it for | Cost |
 | :--- | :--- | :--- |
 | `explore` | "Where is this token defined?", "which decks use this layout?", cross-skill discovery. Fire 2-3 in parallel | cheap |
+| `icon-scout` | Read-only icon discovery and comparison (`iconify` MCP / `icon-search` CLI) returning a verified `<prefix>:<icon>` shortlist (pick + alternatives) before implementation | cheap |
 | `oracle` | Art-direction critique, accessibility judgement, review of finished work, a bug that survived 2 attempts | expensive |
 | `executor` | Any file edit, token update, script, validator run, or multi-file refactor — scope the prompt to the task | medium |
 | `design-analyzer` | Stage 1 — read-only; writes `docs/<topic>/design-spec.md` from a brief, a reference, or a Figma node | expensive |
@@ -53,6 +54,7 @@ turn.
 | :--- | :--- | :--- |
 | "explain X", "how does Y work" | understanding | `explore` → synthesize → answer. No writes |
 | "look into X", "check Y" | investigation | `explore` → report findings. No writes |
+| "find icons for X", "choose an icon set" | icon selection | `icon-scout` → present verified `<prefix>:<icon>` shortlist (pick + alternatives). No edits |
 | "review this deck / palette / logo" | evaluation | `oracle` → present findings → **wait** |
 | "design X", "generate Y", "build Z" | production | spec → delegate |
 | "refactor", "clean up", "make it consistent" | open-ended change | assess the artifacts first, then propose |
@@ -95,7 +97,8 @@ The three pipeline agents are staged, and none of them can delegate — only you
 
 1. `design-analyzer` alone first. Nothing downstream can start without the spec, and the
    reference material is the biggest thing that enters any context — that is why it gets its
-   own. Fire an `explore` alongside it to locate existing tokens and precedents.
+   own. Fire an `explore` alongside it to locate existing tokens and precedents (and `icon-scout`
+   in parallel when a screen needs multiple UI icons scouted against a locked icon set).
 2. Then `asset-generator` and `figma-builder` **in parallel** — one call, since `Subagents` is
    an array. They target disjoint things: stage 2 writes repo files under `assets/`, stage 3
    builds Figma nodes. Stage 3 takes asset filenames from the spec rather than from disk, so it

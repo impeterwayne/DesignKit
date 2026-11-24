@@ -12,12 +12,12 @@ edits. Skill scripts under `.agents/skills/**/scripts/` are harness tooling and 
 ```
 AGENTS.md            delegation rule spliced at project root (dk:orchestrate markers)
 .agents/
-├── agents/          7 custom agent definitions (Antigravity .md + YAML frontmatter)
+├── agents/          8 custom agent definitions (Antigravity .md + YAML frontmatter)
 ├── rules/           always-on prompt context (design.md, pipeline.md, lean.md)
 ├── scripts/loop.py  durable goal loop CLI
 ├── hooks/           lifecycle hook handlers
 ├── hooks.json       hook wiring
-├── skills/          10 skills (8 domain + lean + loop)
+├── skills/          11 skills (9 domain + lean + loop)
 ├── plugins/         MCP server plugins (figma, iconify)
 └── state/           loop ledgers, hook caches (untracked)
 ```
@@ -28,6 +28,7 @@ AGENTS.md            delegation rule spliced at project root (dk:orchestrate mar
 | :--- | :--- | :--- | :--- |
 | `orchestrator` | `mainAgent` — plans, delegates, verifies | no | no |
 | `explore` | read-only search, fire 2-3 in parallel | no | read-only |
+| `icon-scout` | read-only icon search & selection (`iconify` MCP / `icon-search` CLI) | no | read-only |
 | `oracle` | design critique, accessibility, review, hard debugging | no | no |
 | `executor` | any file edit, token update, script, validator, or refactor | yes | yes |
 | `design-analyzer` | pipeline stage 1 — brief/reference/Figma node → `docs/<topic>/design-spec.md` | spec only | no |
@@ -101,4 +102,5 @@ Every module ships its fixture suite:
 python .agents/scripts/loop.py --self-test        # 35 fixtures
 python .agents/hooks/stop_verifier.py --self-test # 52 fixtures
 python .agents/hooks/write_guard.py --self-test   # 36 fixtures
+python .agents/skills/icon-search/scripts/search_icons.py --self-test
 ```

@@ -2,7 +2,7 @@
 
 > **Injectable Antigravity design harness CLI — Figma pipeline, Iconify & design tokens, brand/slide skills, and deterministic guardrails.**
 
-DesignKit packages a portable `.agents/` harness under `kit/` and injects it cleanly into any project via `dk` (`dk.py`) without polluting git status. It also houses the DesignKit Crawl4AI crawler for Behance and Dribbble (`main.py`).
+DesignKit packages a portable `.agents/` harness under `kit/` and injects it cleanly into any project via `dk` (`dk.py`) without polluting git status. It also houses the DesignKit crawler for Behance, Dribbble, Pinterest, Google Fonts, and Mobbin (`main.py`).
 
 ---
 
@@ -44,7 +44,7 @@ dk init --profile minimal
 ```
 
 ### What `dk init` does
-1. **Injects `.agents/`**: Copies rules, skills, 7 agent personas, hooks, and MCP plugins (`plugins/`) from `kit/.agents/` into `<target>/.agents/`.
+1. **Injects `.agents/`**: Copies rules, skills, 8 agent personas, hooks, and MCP plugins (`plugins/`) from `kit/.agents/` into `<target>/.agents/`.
 2. **Splices Delegation Rule into `AGENTS.md`**: Adds a marker-delimited `<!-- dk:orchestrate:start -->` block at the project root while preserving existing notes.
 3. **Local Git Exclusion**: Excludes each installed file individually in `.git/info/exclude` (`# <!-- dk:exclude:start -->`), keeping `git status` clean without modifying `.gitignore` or hiding custom files in `.agents/`.
 
@@ -62,7 +62,7 @@ dk init --profile minimal
 | `dk list` | Lists all available rules, agents, skills, hooks, profiles, and MCP servers. |
 | `dk mcp` | Lists kit MCP servers (`figma`, `iconify`); `dk mcp on|off <name>` toggles them. |
 | `dk worktree add <path> [git args]` | Runs `git worktree add`, then installs the same kit profile and MCP selection into the new worktree. |
-| `dk crawl [crawler options]` | Runs the Behance & Dribbble Crawl4AI crawler (`main.py`), defaulting `--output-dir` to `./output`. |
+| `dk crawl [crawler options]` | Runs the Behance, Dribbble, Pinterest, Google Fonts & Mobbin crawler (`main.py`), defaulting `--output-dir` to `./output`. |
 
 Flags: `--profile {full,figma,brand,minimal}`, `--skills <names>`, `--agents <names>`, `--rules <names>`, `--no-skills`, `--no-agents`, `--no-rules`, `--no-hooks`, `--mcp <names|none>`, `--no-mcp`, `--no-agents-md`, `--no-git-exclude`, `--force`, `--overwrite-local`, `--prune`, `-n/--dry-run`.
 
@@ -72,19 +72,20 @@ Flags: `--profile {full,figma,brand,minimal}`, `--skills <names>`, `--agents <na
 
 | Profile | Skills | Agents | Rules |
 | :--- | :---: | :---: | :---: |
-| **`full`** *(default)* | All 10 | All 7 | All 3 |
-| **`figma`** | 7 (`figma-design-workflow`, `design-system`, `ui-ux-pro-max`, `brand`, `design`, `lean`, `loop`) | 6 (`orchestrator`, `explore`, `oracle`, `design-analyzer`, `asset-generator`, `figma-builder`) | 3 (`design`, `pipeline`, `lean`) |
-| **`brand`** | 9 (`brand`, `design`, `design-system`, `banner-design`, `slides`, `ui-styling`, `ui-ux-pro-max`, `lean`, `loop`) | 4 (`orchestrator`, `explore`, `oracle`, `executor`) | 2 (`design`, `lean`) |
+| **`full`** *(default)* | All 11 | All 8 | All 3 |
+| **`figma`** | 8 (`figma-design-workflow`, `icon-search`, `design-system`, `ui-ux-pro-max`, `brand`, `design`, `lean`, `loop`) | 7 (`orchestrator`, `explore`, `icon-scout`, `oracle`, `design-analyzer`, `asset-generator`, `figma-builder`) | 3 (`design`, `pipeline`, `lean`) |
+| **`brand`** | 10 (`brand`, `design`, `design-system`, `banner-design`, `slides`, `ui-styling`, `ui-ux-pro-max`, `icon-search`, `lean`, `loop`) | 5 (`orchestrator`, `explore`, `icon-scout`, `oracle`, `executor`) | 2 (`design`, `lean`) |
 | **`minimal`** | 3 (`lean`, `loop`, `design-system`) | 4 (`orchestrator`, `explore`, `oracle`, `executor`) | 2 (`design`, `lean`) |
 
 ---
 
-## Kit Architecture (7 Agents)
+## Kit Architecture (8 Agents)
 
 | Agent | Role |
 | :--- | :--- |
 | `orchestrator` | Main-session planner (`mainAgent`) — plans, dispatches, and verifies without writing files. |
 | `explore` | Read-only codebase and token discovery (fire 2–3 in parallel). |
+| `icon-scout` | Read-only icon search and selection (`iconify` MCP / `icon-search` CLI) returning verified `<prefix>:<icon>` mappings. |
 | `oracle` | Read-only design critique, AA contrast/accessibility review, and hard debugging. |
 | `executor` | General file edits, token updates, HTML deliverables, skill scripts, and validator runs. |
 | `design-analyzer` | Pipeline stage 1 (read-only except spec) — turns a Figma node, reference, or brief into `docs/<topic>/design-spec.md`. |
@@ -106,27 +107,31 @@ python3 -m unittest -v tests/test_dk.py
 python3 kit/.agents/scripts/loop.py --self-test
 python3 kit/.agents/hooks/stop_verifier.py --self-test
 python3 kit/.agents/hooks/write_guard.py --self-test
+python3 kit/.agents/skills/icon-search/scripts/search_icons.py --self-test
 ```
 
 ---
 
-## DesignKit Crawl4AI - Behance & Dribbble Design Crawler
+## DesignKit Crawl4AI - Behance, Dribbble, Pinterest, Google Fonts & Mobbin Crawler
 
-A high-performance, asynchronous web scraping and extraction suite for **Dribbble** and **Behance** built on **[Crawl4AI](https://github.com/unclecode/crawl4ai)** and **Playwright**.
+A high-performance, asynchronous web scraping and extraction suite for **Dribbble**, **Behance**, **Pinterest**, **Google Fonts**, and **Mobbin** built on **[Crawl4AI](https://github.com/unclecode/crawl4ai)**, **Playwright**, and **aiohttp**.
 
-It uses your exported session cookies to bypass paywalls, rate-limits, and login prompts, extracting high-resolution media, structured metadata, engagement metrics, tags, and project descriptions for any design keyword (e.g. `neubrutalism`, `glassmorphism`, `minimalist-ui`).
+It uses your exported session cookies for Dribbble, Behance, Pinterest, and Mobbin (`cookies/mobbin.json`) to bypass paywalls, rate-limits, and login prompts, and queries Google Fonts metadata/download manifests directly (no cookies required) to extract high-resolution media, font files, CSS2 embed snippets, structured metadata, engagement metrics, tags, and descriptions for any design keyword (e.g. `neubrutalism`, `glassmorphism`, `wallet`, `fintech`, `Space Grotesk`, `sans serif`) or direct Mobbin screen/app/flow URLs.
 
 ### Features
 
-- **Automated Cookie Sanitization**: Converts standard browser extension cookie exports (`dribbble.json`, `benhance.json`) into Playwright/Crawl4AI compliant format.
+- **Automated Cookie Sanitization**: Converts standard browser extension cookie exports (`dribbble.json`, `benhance.json`, `pinterest.json`, `mobbin.json`) into Playwright/Crawl4AI compliant format.
 - **Two-Stage Crawling Pipeline**:
-  1. **Search Phase**: Scrapes search result listings across multiple pages or infinite feeds with pagination.
-  2. **Detail Phase**: Asynchronously visits project/shot detail pages to extract complete project stories, multi-image galleries, and full-resolution media.
+  1. **Search Phase**: Scrapes search result listings across multiple pages or infinite feeds with pagination/virtual-scroll collection (supports multi-platform Mobbin screens and app matching, and Google Fonts full-catalog filtering).
+  2. **Detail Phase**: Asynchronously visits project/shot/pin/specimen/screen detail pages to extract complete descriptions, multi-image galleries, font files, CSS2 embeds, and full-resolution media.
 - **High-Resolution Asset Extraction**:
+  - **Mobbin**: Unlocks full device-resolution app screens (1179×2556, 1206×2622, etc.) using automated parameter upscaling (`f=webp&w=1920&q=85&fit=shrink-cover`) inspired by `mobbin-unlocked`, extracting app branding, platform, flows, and categories.
   - **Behance**: Intelligent quality hierarchy (`source` > `fs_webp` > `1400_opt_1` > `max_1200`) and deduplication.
   - **Dribbble**: Unconstrained CDN original assets (stripping dynamic crop/resize parameters).
+  - **Pinterest**: Extracts `i.pinimg.com/originals` (plus story/carousel images and video streams) from embedded pin state, falling back safely to `736x` closeup media.
+  - **Google Fonts**: Extracts variable/static `.ttf` font files, variable axes (`wght`, `opsz`, etc.), weights/styles, CSS2 stylesheet URLs, license, designer bios, subsets, and daily request/integration stats.
 - **Embedded Metadata Extraction**: Extracts schema.org JSON-LD (`VisualArtwork`, `ImageObject`) and interaction statistics.
-- **Built-in Concurrent Media Downloader**: Optionally downloads all full-resolution project images, GIFs, and videos directly to organized folders.
+- **Built-in Concurrent Media Downloader**: Optionally downloads all full-resolution project images, GIFs, videos, and `.ttf` font files directly to organized folders.
 - **Multi-Format Export**: Generates structured JSON, CSV, and summary reports.
 - **CLI & Python API**: Flexible CLI with rich terminal formatting and clean async Python API.
 
@@ -144,8 +149,15 @@ playwright install chromium
 Run via `dk crawl ...` (from any project directory; defaults `--output-dir` to `./output`) or directly with `python main.py ...`:
 
 ```bash
-# Crawl both Dribbble and Behance for a keyword (default: neubrutalism)
+# Crawl all platforms for a keyword (default: neubrutalism)
 dk crawl --keyword neubrutalism --platform all --pages 1 --limit 10
+
+# Crawl Mobbin for mobile UI/UX inspiration (keyword search)
+dk crawl -k "wallet" -p mobbin --limit 10 --download-images
+
+# Crawl Mobbin via direct screen URL or app screens URL
+dk crawl -k "https://mobbin.com/screens/0ada0064-2b80-41f9-bfaa-f265f7233afb" -p mobbin --download-images
+dk crawl -k "https://mobbin.com/apps/all-trails-ios-66ac61f7-f9ea-4c45-b512-b2fadf7e027b/9d2ea5c9-3431-4fd3-9098-df867890782a/screens" -p mobbin --limit 15 --download-images
 
 # Crawl Dribbble only
 dk crawl --keyword neubrutalism --platform dribbble --pages 2 --limit 15
@@ -153,7 +165,14 @@ dk crawl --keyword neubrutalism --platform dribbble --pages 2 --limit 15
 # Crawl Behance only
 dk crawl --keyword neubrutalism --platform behance --pages 2 --limit 15
 
-# Crawl and download all high-resolution images/GIFs/videos locally
+# Crawl Pinterest only and download at least 50 original images (default limit: 50)
+dk crawl --keyword neubrutalism --platform pinterest --download-images
+
+# Crawl Google Fonts by family name, category, or mood (aliases: ggfont, google-fonts, gfonts)
+dk crawl -k "Space Grotesk" -p google_fonts --download-images
+dk crawl -k "sans serif" -p ggfont --limit 5
+
+# Crawl and download all high-resolution images/GIFs/videos/fonts locally
 dk crawl --keyword neubrutalism --platform all --pages 1 --limit 5 --download-images
 
 # Search results only (without visiting detail pages)
@@ -164,12 +183,12 @@ dk crawl --keyword neubrutalism --platform all --pages 2 --limit 0
 
 | Option | Short | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--keyword` | `-k` | `neubrutalism` | Target search keyword (e.g. `neubrutalism`, `dashboard-ui`, `typography`) |
-| `--platform` | `-p` | `all` | Platform to scrape: `all`, `dribbble`, or `behance` |
+| `--keyword` | `-k` | `neubrutalism` | Target search keyword (e.g. `neubrutalism`, `wallet`, `Space Grotesk`, or direct Mobbin URL) |
+| `--platform` | `-p` | `all` | Platform to scrape: `all`, `dribbble`, `behance`, `pinterest`, `google_fonts`, or `mobbin` (aliases: `mobb`, `ggfont`, `google-fonts`, `gfonts`) |
 | `--pages` | | `1` | Number of search result pages to fetch per platform |
-| `--limit` | `-l` | `10` | Maximum detail pages to crawl per platform (`0` for search only) |
+| `--limit` | `-l` | `10` (`50` Pinterest) | Maximum detail pages to crawl per platform (`0` for search only) |
 | `--concurrency` | `-c` | `3` | Number of concurrent detail page scrapers |
-| `--download-images`| | `False` | Download all project/shot media assets locally |
+| `--download-images`| | `False` | Download all project/shot/font media assets locally |
 | `--output-dir` | `-o` | `output` | Directory for JSON, CSV, and downloaded media |
 | `--headless` / `--no-headless` | | `--headless` | Run browser in background or visible window |
 
@@ -180,7 +199,8 @@ Outputs are written to the `output/` directory:
 1. **Search Results**: `output/<platform>_<keyword>_search.{json,csv}`
 2. **Detail Results**: `output/<platform>_<keyword>_details.{json,csv}`
 3. **Master Summary**: `output/all_<keyword>_summary.json`
-4. **Downloaded Media** (when `--download-images` is active): `output/media/<platform>/<project_id>_<title>/001_<filename>.<ext>`
+4. **Markdown Docs**: `output/markdown/INDEX.md`, per-post docs under `output/markdown/{behance,dribbble,google_fonts}/`, and a single combined collection file `output/markdown/pinterest/<keyword>.md` for Pinterest
+5. **Downloaded Media** (when `--download-images` is active): `output/media/<platform>/<project_id>_<title>/001_<filename>.<ext>`
 
 ### Python Programmatic Usage
 

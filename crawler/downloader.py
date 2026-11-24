@@ -85,9 +85,21 @@ async def download_detail_media(
                 clean_url = url.split("?")[0]
                 ext = Path(clean_url).suffix
                 if not ext or len(ext) > 5:
-                    ext = ".jpg" if asset.type == "image" else ".mp4" if asset.type == "video" else ".gif"
+                    if asset.type == "font":
+                        ext = ".ttf"
+                    elif asset.type == "video":
+                        ext = ".mp4"
+                    elif asset.type == "gif":
+                        ext = ".gif"
+                    else:
+                        ext = ".jpg"
 
-                filename = f"{idx + 1:03d}_{sanitize_filename(Path(clean_url).stem, 30)}{ext}"
+                stem_source = (
+                    Path(asset.alt_text).stem
+                    if asset.type == "font" and asset.alt_text
+                    else Path(clean_url).stem
+                )
+                filename = f"{idx + 1:03d}_{sanitize_filename(stem_source, 40)}{ext}"
                 dest_path = item_dir / filename
 
                 async def _worker(a: MediaAsset, d_path: Path, src_url: str):

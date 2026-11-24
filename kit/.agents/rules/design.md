@@ -68,8 +68,9 @@ a render or a `get_node` is not.
   - Standard web or Google fonts, so they actually load.
   - No Unicode characters or emoji standing in for icons — vector shapes or a generated/Iconify asset.
   - Reparent children into an auto-layout parent; never stack coordinate offsets inside one.
-- **Iconify (`iconify`):**
-  - Prefer `iconify` MCP over custom SVG generation for standard UI icons.
+- **Iconify (`iconify` & `skills/icon-search`):**
+  - Prefer `iconify` MCP over custom SVG generation for standard UI icons; follow `skills/icon-search`
+    (with `scripts/search_icons.py` as CLI fallback and local SVG validator).
   - Use one consistent icon set per design; scope `search_icons` with `prefix` and a small `limit`
     (e.g., 10–20), and avoid dumping `get_all_icon_sets` unless choosing a new set.
 

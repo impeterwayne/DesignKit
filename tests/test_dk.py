@@ -213,8 +213,8 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
     def test_profiles_update_carryover_and_prune(self):
         res_full = run_dk("init", "--no-git-exclude", cwd=self.target)
         self.assertEqual(res_full.returncode, 0, res_full.stderr)
-        self.assertEqual(len(list((self.target / ".agents" / "agents").iterdir())), 7)
-        self.assertEqual(len(list((self.target / ".agents" / "skills").iterdir())), 10)
+        self.assertEqual(len(list((self.target / ".agents" / "agents").iterdir())), 8)
+        self.assertEqual(len(list((self.target / ".agents" / "skills").iterdir())), 11)
 
         res_figma = run_dk("update", "--profile", "figma", "--prune", "--no-git-exclude", cwd=self.target)
         self.assertEqual(res_figma.returncode, 0, res_figma.stderr)
@@ -224,7 +224,10 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
         self.assertEqual(res_up.returncode, 0, res_up.stderr)
         self.assertEqual(self._manifest()["profile"], "figma")
         agents = {p.stem for p in (self.target / ".agents" / "agents").iterdir()}
-        self.assertEqual(agents, {"orchestrator", "explore", "oracle", "design-analyzer", "asset-generator", "figma-builder"})
+        self.assertEqual(
+            agents,
+            {"orchestrator", "explore", "icon-scout", "oracle", "design-analyzer", "asset-generator", "figma-builder"},
+        )
         rules = {p.stem for p in (self.target / ".agents" / "rules").iterdir()}
         self.assertEqual(rules, {"design", "pipeline", "lean"})
 
@@ -232,21 +235,32 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
         self.assertEqual(res_brand.returncode, 0, res_brand.stderr)
         self.assertEqual(self._manifest()["profile"], "brand")
         agents_brand = {p.stem for p in (self.target / ".agents" / "agents").iterdir()}
-        self.assertEqual(agents_brand, {"orchestrator", "explore", "oracle", "executor"})
+        self.assertEqual(agents_brand, {"orchestrator", "explore", "icon-scout", "oracle", "executor"})
         self.assertFalse((self.target / ".agents" / "rules" / "pipeline.md").exists())
 
     def test_mcp_defaults_toggles_and_status(self):
-        res_brand = run_dk("init", "--profile", "brand", "--no-git-exclude", cwd=self.target)
-        self.assertEqual(res_brand.returncode, 0, res_brand.stderr)
+        res_minimal = run_dk("init", "--profile", "minimal", "--no-git-exclude", cwd=self.target)
+        self.assertEqual(res_minimal.returncode, 0, res_minimal.stderr)
         self.assertEqual(self._servers(), {})
         self.assertEqual(self._manifest()["mcp_servers"], [])
         self.assertFalse((self.target / ".agents" / "mcp_config.json").exists())
 
         # Turning an MCP plugin on after a profile with 0 MCP plugins works.
-        res_brand_on = run_dk("mcp", "on", "figma", cwd=self.target)
-        self.assertEqual(res_brand_on.returncode, 0, res_brand_on.stderr)
+        res_minimal_on = run_dk("mcp", "on", "figma", cwd=self.target)
+        self.assertEqual(res_minimal_on.returncode, 0, res_minimal_on.stderr)
         self.assertEqual(set(self._servers()), {"figma_mcp_design"})
         self.assertTrue((self.target / ".agents" / "plugins" / "figma" / "plugin.json").is_file())
+
+        # Brand profile ships icon-scout, so iconify MCP enables by default.
+        res_brand = run_dk("init", "--force", "--profile", "brand", "--no-git-exclude", cwd=self.target)
+        self.assertEqual(res_brand.returncode, 0, res_brand.stderr)
+        self.assertEqual(set(self._servers()), {"iconify"})
+        self.assertEqual(self._manifest()["mcp_servers"], ["iconify"])
+
+        # Explicit --agents icon-scout also defaults to iconify MCP.
+        res_scout = run_dk("init", "--force", "--agents", "icon-scout", "--no-git-exclude", cwd=self.target)
+        self.assertEqual(res_scout.returncode, 0, res_scout.stderr)
+        self.assertEqual(set(self._servers()), {"iconify"})
 
         res_figma = run_dk("init", "--force", "--profile", "figma", "--no-git-exclude", cwd=self.target)
         self.assertEqual(res_figma.returncode, 0, res_figma.stderr)
@@ -320,9 +334,11 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
     def test_list_repo_root_allowed_and_refuse_kit_source(self):
         res_list = run_dk("list")
         self.assertEqual(res_list.returncode, 0, res_list.stderr)
-        self.assertIn("agents (7)", res_list.stdout)
-        self.assertIn("skills (10)", res_list.stdout)
+        self.assertIn("agents (8)", res_list.stdout)
+        self.assertIn("skills (11)", res_list.stdout)
         self.assertIn("rules (3)", res_list.stdout)
+        self.assertIn("icon-scout", res_list.stdout)
+        self.assertIn("icon-search", res_list.stdout)
 
         res_kit = run_dk("init", str(KIT_ROOT))
         self.assertNotEqual(res_kit.returncode, 0)
@@ -370,10 +386,20 @@ class TestKitPayloadIntegrity(unittest.TestCase):
         agents = {p.stem for p in (KIT_AGENTS / "agents").iterdir() if p.suffix == ".md"}
         self.assertEqual(
             agents,
-            {"orchestrator", "explore", "oracle", "executor", "design-analyzer", "asset-generator", "figma-builder"},
+            {"orchestrator", "explore", "icon-scout", "oracle", "executor", "design-analyzer", "asset-generator", "figma-builder"},
         )
         self.assertFalse((KIT_AGENTS / "agents" / "worker-quick.md").exists())
         self.assertFalse((KIT_AGENTS / "agents" / "worker-deep.md").exists())
+
+        for skill_rel in (
+            "SKILL.md",
+            "references/icon-sets.md",
+            "scripts/search_icons.py",
+        ):
+            self.assertTrue(
+                (KIT_AGENTS / "skills" / "icon-search" / skill_rel).is_file(),
+                f"missing icon-search/{skill_rel}",
+            )
 
         self.assertFalse((KIT_AGENTS / "mcp_config.json").exists())
         for plugin_name in ("figma", "iconify"):
@@ -393,6 +419,7 @@ class TestKitPayloadIntegrity(unittest.TestCase):
             KIT_AGENTS / "scripts" / "loop.py",
             KIT_AGENTS / "hooks" / "stop_verifier.py",
             KIT_AGENTS / "hooks" / "write_guard.py",
+            KIT_AGENTS / "skills" / "icon-search" / "scripts" / "search_icons.py",
         ):
             res = subprocess.run([sys.executable, str(script), "--self-test"], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"{script}:\n{res.stdout}{res.stderr}")

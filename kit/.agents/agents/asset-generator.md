@@ -4,6 +4,7 @@ description: "Stage 2 of the design pipeline. Turns the asset list and 'tokens t
 model: inherit
 subagent: true
 skills:
+  - icon-search
   - design
   - brand
   - design-system
@@ -35,19 +36,21 @@ regenerated logo is rarely byte-identical to the one already shipped.
 
 ## Use the skills' generators and Iconify
 
-- **Standard UI icons (Iconify-first):** For navigation, actions, status, and common UI symbols,
-  query the `iconify` MCP server first (`search_icons` with `prefix` and a small `limit` like
-  10–20, `get_icon_set` to check a collection, and the icon-fetch tool `get_icon` / `get_icon_data`
+- **Standard UI icons (Iconify-first, per `icon-search`):** For navigation, actions, status, and
+  common UI symbols, query the `iconify` MCP server first (`search_icons` with `prefix` and a
+  small `limit` like 10–20, `get_icon_set` to check a collection, and `get_icon` / `get_icon_data`
   to retrieve icon data/usage; avoid calling `get_all_icon_sets` unless choosing a new set). Save
-  standalone SVGs to `assets/icons/<name>.svg` using the returned SVG markup/body, or fetch
-  `https://api.iconify.design/<prefix>/<icon>.svg` when the MCP tool returns metadata/framework
-  snippets. Record the exact Iconify ID (`<prefix>:<icon>`) as provenance.
+  standalone SVGs to `assets/icons/<name>.svg` using the returned SVG markup/body, or use the
+  `icon-search` CLI fallback to download and validate directly:
+  `python3 .agents/skills/icon-search/scripts/search_icons.py fetch <prefix>:<icon> -o assets/icons/<name>.svg`
+  (and `check <path>` to validate local SVGs). Record the exact Iconify ID (`<prefix>:<icon>`)
+  as provenance.
 - **Custom / bespoke icons:** Only fall back to `python .agents/skills/design/scripts/icon/generate.py`
   when an icon is not covered by Iconify or the spec explicitly asks for custom art.
 
 | Asset | Command / Source |
 | :--- | :--- |
-| Standard UI icon (SVG) | `iconify` MCP (`search_icons`, `get_icon_set`, `get_icon` / `get_icon_data`) → `assets/icons/<name>.svg` |
+| Standard UI icon (SVG) | `iconify` MCP or `python3 .agents/skills/icon-search/scripts/search_icons.py fetch` → `assets/icons/<name>.svg` |
 | Custom / bespoke icon (SVG) | `python .agents/skills/design/scripts/icon/generate.py` |
 | Logo (55 styles) | `python .agents/skills/design/scripts/logo/generate.py` |
 | CIP deliverable / mockup | `python .agents/skills/design/scripts/cip/generate.py` |

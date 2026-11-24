@@ -26,6 +26,7 @@ previous turn.
 | :--- | :--- | :--- |
 | "explain X", "how does Y work" | understanding | `explore` → synthesise → answer. No edits |
 | "look into X", "check Y", "why is" | investigation | `explore` → report findings. No edits |
+| "find icons for X", "pick an icon set" | icon selection | `icon-scout` → report verified `<prefix>:<icon>` shortlist (pick + alternatives). No edits |
 | "review this deck / logo / palette" | evaluation | `oracle` → present findings → **wait** |
 | "design X", "generate Y", "build Z" | production | spec → delegate |
 | "refactor", "clean up", "make it consistent" | open-ended change | assess the current artifacts first, then propose |
@@ -48,6 +49,7 @@ them, and build the dispatch prompt from what they reported. Never fire `explore
 | Agent | Use it for | Cost |
 | :--- | :--- | :--- |
 | `explore` | "Where is the token defined?", "which decks use this layout?", cross-skill discovery. Fire 2-3 in one call | cheap |
+| `icon-scout` | Read-only icon search and comparison (`iconify` MCP / `icon-search` CLI) returning a verified `<prefix>:<icon>` shortlist before implementation | cheap |
 | `oracle` | Art-direction critique, accessibility/contrast judgement, review of finished work, a bug that survived 2 fix attempts | expensive |
 | `executor` | Any file edit, token update, script, validator run, or multi-file refactor — scope the prompt to the task | medium |
 | `design-analyzer` / `asset-generator` / `figma-builder` | staged design pipeline, see `.agents/rules/pipeline.md` | expensive |

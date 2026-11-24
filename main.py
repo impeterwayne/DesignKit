@@ -1,6 +1,6 @@
 """
 Main entry point and CLI for the DesignKit Crawl4AI Crawler.
-Supports crawling Dribbble and Behance for design keywords and detail extraction.
+Supports crawling Dribbble, Behance, Pinterest, and Google Fonts for design keywords and detail extraction.
 """
 
 import argparse
@@ -13,7 +13,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from crawler.config import CrawlerConfig, OUTPUT_DIR
+from crawler.config import CrawlerConfig, OUTPUT_DIR, normalize_platform
 from crawler.orchestrator import DesignCrawlerManager
 
 # Configure logging
@@ -31,7 +31,7 @@ console = Console()
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(
-        description="High-performance Crawl4AI crawler for Behance and Dribbble.",
+        description="High-performance crawler for Behance, Dribbble, Pinterest, Google Fonts, and Mobbin.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
@@ -39,14 +39,14 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         type=str,
         nargs="+",
         default="neubrutalism",
-        help="Search keyword (e.g. neubrutalism, 'mobile ui', mobile ui, dark-mode)",
+        help="Search keyword (e.g. neubrutalism, 'mobile ui', 'Space Grotesk', sans serif, or Mobbin URL)",
     )
     parser.add_argument(
         "-p", "--platform",
-        type=str,
-        choices=["all", "dribbble", "behance"],
+        type=normalize_platform,
+        choices=["all", "dribbble", "behance", "pinterest", "google_fonts", "mobbin"],
         default="all",
-        help="Platform(s) to crawl: 'all', 'dribbble', or 'behance'",
+        help="Platform(s) to crawl: 'all', 'dribbble', 'behance', 'pinterest', 'google_fonts', or 'mobbin' (aliases: mobb, ggfont, google-fonts, gfonts)",
     )
     parser.add_argument(
         "--pages",
@@ -57,8 +57,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "-l", "--limit",
         type=int,
-        default=10,
-        help="Max detail pages to crawl per platform (0 = search results only)",
+        default=None,
+        help="Max detail pages to crawl per platform (0 = search results only; default: 10 for Dribbble/Behance, 50 for Pinterest)",
     )
     parser.add_argument(
         "-c", "--concurrency",
@@ -97,13 +97,20 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
 
 def display_banner(config: CrawlerConfig) -> None:
     """Display an attractive CLI start banner."""
+    if config.detail_limit is not None:
+        limit_display = str(config.detail_limit)
+    elif config.platform.lower() == "all":
+        limit_display = "10 (50 Pinterest)"
+    else:
+        limit_display = str(config.get_detail_limit(config.platform))
+
     console.print(
         Panel.fit(
             f"[bold cyan]DesignKit Crawl4AI Crawler[/bold cyan]\n"
             f"[yellow]Keyword:[/yellow] [bold white]{config.keyword}[/bold white] | "
             f"[yellow]Platform:[/yellow] [bold green]{config.platform.upper()}[/bold green] | "
             f"[yellow]Pages:[/yellow] [bold]{config.max_search_pages}[/bold] | "
-            f"[yellow]Detail Limit:[/yellow] [bold]{config.detail_limit}[/bold] | "
+            f"[yellow]Detail Limit:[/yellow] [bold]{limit_display}[/bold] | "
             f"[yellow]Download Media:[/yellow] [bold]{'Yes' if config.download_images else 'No'}[/bold]",
             title="[bold magenta]Crawler Configuration[/bold magenta]",
             border_style="cyan",
@@ -111,7 +118,7 @@ def display_banner(config: CrawlerConfig) -> None:
     )
 
 
-def display_results(result) -> None:
+def display_results(result, output_dir: Path = OUTPUT_DIR) -> None:
     """Display tabular summary of results."""
     table = Table(title="[bold green]Crawl Results Summary[/bold green]", show_header=True, header_style="bold magenta")
     table.add_column("Platform", style="cyan", justify="left")
@@ -123,7 +130,7 @@ def display_results(result) -> None:
     for plat, pres in result.platforms.items():
         err_str = f"[red]{len(pres.errors)} error(s)[/red]" if pres.errors else "[green]0[/green]"
         table.add_row(
-            plat.capitalize(),
+            plat.replace("_", " ").title(),
             str(pres.search_items_count),
             str(pres.detail_items_count),
             f"{pres.duration_seconds}s",
@@ -132,7 +139,7 @@ def display_results(result) -> None:
 
     console.print(table)
     console.print(f"\n[bold green]Total Time Elapsed:[/bold green] {result.duration_seconds}s")
-    console.print(f"[bold yellow]Output Directory:[/bold yellow] [underline]{Path(result.platforms[list(result.platforms.keys())[0]].search_items[0].preview_image if False else OUTPUT_DIR).resolve()}[/underline]\n")
+    console.print(f"[bold yellow]Output Directory:[/bold yellow] [underline]{output_dir.resolve()}[/underline]\n")
 
 
 async def main_async() -> None:
@@ -154,7 +161,7 @@ async def main_async() -> None:
     manager = DesignCrawlerManager(config)
     result = await manager.run()
 
-    display_results(result)
+    display_results(result, config.output_dir)
 
 
 def main() -> None:

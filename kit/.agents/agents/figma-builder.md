@@ -5,6 +5,7 @@ model: inherit
 subagent: true
 skills:
   - figma-design-workflow
+  - icon-search
   - design-system
   - ui-ux-pro-max
   - slides
