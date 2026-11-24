@@ -44,7 +44,7 @@ dk init --profile minimal
 ```
 
 ### What `dk init` does
-1. **Injects `.agents/`**: Copies rules, skills, 7 agent personas, hooks, and MCP configs from `kit/.agents/` into `<target>/.agents/`.
+1. **Injects `.agents/`**: Copies rules, skills, 7 agent personas, hooks, and MCP plugins (`plugins/`) from `kit/.agents/` into `<target>/.agents/`.
 2. **Splices Delegation Rule into `AGENTS.md`**: Adds a marker-delimited `<!-- dk:orchestrate:start -->` block at the project root while preserving existing notes.
 3. **Local Git Exclusion**: Excludes each installed file individually in `.git/info/exclude` (`# <!-- dk:exclude:start -->`), keeping `git status` clean without modifying `.gitignore` or hiding custom files in `.agents/`.
 

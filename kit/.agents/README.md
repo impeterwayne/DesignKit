@@ -18,7 +18,7 @@ AGENTS.md            delegation rule spliced at project root (dk:orchestrate mar
 ├── hooks/           lifecycle hook handlers
 ├── hooks.json       hook wiring
 ├── skills/          10 skills (8 domain + lean + loop)
-├── mcp_config.json  figma_mcp_design, iconify
+├── plugins/         MCP server plugins (figma, iconify)
 └── state/           loop ledgers, hook caches (untracked)
 ```
 
@@ -90,7 +90,7 @@ python .agents/hooks/write_guard.py --status     # also --off / --on
 ```
 
 Enable `root-write-guard` in `hooks.json` once the subagent roster is doing the writing. It gates
-`py js cjs ts html css svg json csv yaml sh ps1`; Markdown, `hooks.json`, `mcp_config.json`,
+`py js cjs ts html css svg json csv yaml sh ps1`; Markdown, `hooks.json`, `mcp_config.json`, `plugin.json`,
 `package.json`, `tsconfig.json`, `goals.json` and `requirements.txt` are never gated.
 
 ## Self-tests

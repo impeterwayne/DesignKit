@@ -176,6 +176,7 @@ class TestDkExcludeAndUndo(unittest.TestCase):
         self.assertFalse((self.target / ".agents" / "hooks.json").exists())
         self.assertFalse((self.target / ".agents" / "hooks").exists())
         self.assertFalse((self.target / ".agents" / "mcp_config.json").exists())
+        self.assertFalse((self.target / ".agents" / "plugins").exists())
         self.assertEqual([p.name for p in (self.target / ".agents" / "skills").iterdir()], ["lean"])
         self.assertEqual([p.name for p in (self.target / ".agents" / "agents").iterdir()], ["executor.md"])
         self.assertEqual([p.name for p in (self.target / ".agents" / "rules").iterdir()], ["lean.md"])
@@ -201,7 +202,13 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
 
     def _servers(self, root=None):
         base = root or self.target
-        return json.loads((base / ".agents" / "mcp_config.json").read_text(encoding="utf-8")).get("mcpServers", {})
+        plugins_dir = base / ".agents" / "plugins"
+        if not plugins_dir.is_dir():
+            return {}
+        servers = {}
+        for cfg in sorted(plugins_dir.glob("*/mcp_config.json")):
+            servers.update(json.loads(cfg.read_text(encoding="utf-8")).get("mcpServers", {}))
+        return servers
 
     def test_profiles_update_carryover_and_prune(self):
         res_full = run_dk("init", "--no-git-exclude", cwd=self.target)
@@ -233,41 +240,79 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
         self.assertEqual(res_brand.returncode, 0, res_brand.stderr)
         self.assertEqual(self._servers(), {})
         self.assertEqual(self._manifest()["mcp_servers"], [])
+        self.assertFalse((self.target / ".agents" / "mcp_config.json").exists())
+
+        # Turning an MCP plugin on after a profile with 0 MCP plugins works.
+        res_brand_on = run_dk("mcp", "on", "figma", cwd=self.target)
+        self.assertEqual(res_brand_on.returncode, 0, res_brand_on.stderr)
+        self.assertEqual(set(self._servers()), {"figma_mcp_design"})
+        self.assertTrue((self.target / ".agents" / "plugins" / "figma" / "plugin.json").is_file())
 
         res_figma = run_dk("init", "--force", "--profile", "figma", "--no-git-exclude", cwd=self.target)
         self.assertEqual(res_figma.returncode, 0, res_figma.stderr)
         self.assertEqual(set(self._servers()), {"figma_mcp_design", "iconify"})
+        self.assertFalse((self.target / ".agents" / "mcp_config.json").exists())
+        figma_plugin = json.loads((self.target / ".agents" / "plugins" / "figma" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(figma_plugin["name"], "figma")
+        self.assertTrue((self.target / ".agents" / "plugins" / "figma" / "mcp_config.json").is_file())
 
         res_only_figma = run_dk("init", "--force", "--mcp", "figma", "--no-git-exclude", cwd=self.target)
         self.assertEqual(res_only_figma.returncode, 0, res_only_figma.stderr)
         self.assertEqual(set(self._servers()), {"figma_mcp_design"})
+        self.assertEqual(
+            self._servers()["figma_mcp_design"],
+            {"command": "npx", "args": ["-y", "@impeterwayne/figma_mcp_design@latest"]},
+        )
+        self.assertFalse((self.target / ".agents" / "plugins" / "iconify").exists())
 
         res_none = run_dk("init", "--force", "--mcp", "none", "--no-git-exclude", cwd=self.target)
         self.assertEqual(res_none.returncode, 0, res_none.stderr)
         self.assertEqual(self._servers(), {})
+        self.assertFalse((self.target / ".agents" / "plugins" / "figma").exists())
 
-        # Toggle MCP on a clean install and confirm status sees 0 drift.
-        res_init = run_dk("init", "--force", "--no-git-exclude", cwd=self.target)
+        # Toggle MCP on a clean install (with git exclude) and confirm status + git status stay clean.
+        res_init = run_dk("init", "--force", cwd=self.target)
         self.assertEqual(res_init.returncode, 0, res_init.stderr)
         res_off = run_dk("mcp", "off", "figma", cwd=self.target)
         self.assertEqual(res_off.returncode, 0, res_off.stderr)
         self.assertEqual(set(self._servers()), {"iconify"})
+        self.assertFalse((self.target / ".agents" / "plugins" / "figma").exists())
         self.assertIn("figma      off", run_dk("mcp", cwd=self.target).stdout)
         status_out = run_dk("status", cwd=self.target).stdout
         self.assertIn("0 edited locally", status_out)
         self.assertIn("0 stale vs source", status_out)
+        git_status = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"], cwd=self.target, capture_output=True, text=True, check=True
+        ).stdout
+        self.assertNotIn(".agents/plugins/", git_status)
 
-        # Preserve user MCP servers across toggles and updates.
-        cfg_path = self.target / ".agents" / "mcp_config.json"
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        cfg["mcpServers"]["mine"] = {"command": "x"}
-        cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+        # Preserve user MCP plugins across toggles and updates.
+        mine_dir = self.target / ".agents" / "plugins" / "mine"
+        mine_dir.mkdir(parents=True, exist_ok=True)
+        (mine_dir / "plugin.json").write_text(json.dumps({"name": "mine"}), encoding="utf-8")
+        (mine_dir / "mcp_config.json").write_text(json.dumps({"mcpServers": {"mine": {"command": "x"}}}), encoding="utf-8")
 
-        run_dk("update", "--no-git-exclude", cwd=self.target)
+        run_dk("update", cwd=self.target)
         self.assertEqual(set(self._servers()), {"mine", "iconify"})
 
         res_on = run_dk("mcp", "on", "figma", cwd=self.target)
         self.assertEqual(res_on.returncode, 0, res_on.stderr)
+        self.assertEqual(set(self._servers()), {"mine", "figma_mcp_design", "iconify"})
+        git_status_after_on = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"], cwd=self.target, capture_output=True, text=True, check=True
+        ).stdout
+        self.assertNotIn(".agents/plugins/figma/", git_status_after_on)
+
+        # Legacy migration: unmodified top-level mcp_config.json is removed on update.
+        legacy_cfg = self.target / ".agents" / "mcp_config.json"
+        legacy_cfg.write_text('{"mcpServers": {}}\n', encoding="utf-8")
+        manifest_path = self.target / ".agents" / ".dk.json"
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest_data["files"]["mcp_config.json"] = dk.sha256(legacy_cfg)
+        manifest_path.write_text(json.dumps(manifest_data), encoding="utf-8")
+        res_mig = run_dk("update", cwd=self.target)
+        self.assertEqual(res_mig.returncode, 0, res_mig.stderr)
+        self.assertFalse(legacy_cfg.exists())
         self.assertEqual(set(self._servers()), {"mine", "figma_mcp_design", "iconify"})
 
         self.assertNotEqual(run_dk("mcp", "on", "bogus", cwd=self.target).returncode, 0)
@@ -329,6 +374,13 @@ class TestKitPayloadIntegrity(unittest.TestCase):
         )
         self.assertFalse((KIT_AGENTS / "agents" / "worker-quick.md").exists())
         self.assertFalse((KIT_AGENTS / "agents" / "worker-deep.md").exists())
+
+        self.assertFalse((KIT_AGENTS / "mcp_config.json").exists())
+        for plugin_name in ("figma", "iconify"):
+            for fname in ("plugin.json", "mcp_config.json"):
+                p = KIT_AGENTS / "plugins" / plugin_name / fname
+                self.assertTrue(p.is_file(), f"missing {p}")
+                json.loads(p.read_text(encoding="utf-8"))
 
         for path in KIT_ROOT.rglob("*"):
             if path.is_file() and path.suffix in {".md", ".py", ".json"}:

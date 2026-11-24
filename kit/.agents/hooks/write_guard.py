@@ -72,10 +72,10 @@ SOURCE_SUFFIXES = {
 # Written by agents constantly and harmless; keep them out of the gate.
 # `goals.json` is the ultrawork/loop contract -- gating it blocks step 2 of the very
 # skill this rule exists to serve.
-# `hooks.json` / `mcp_config.json` are harness wiring: the human edits those directly.
+# `hooks.json` / `mcp_config.json` / `plugin.json` are harness wiring: the human edits those directly.
 EXEMPT_NAMES = {
     "package.json", "tsconfig.json", "goals.json",
-    "hooks.json", "mcp_config.json", "requirements.txt",
+    "hooks.json", "mcp_config.json", "plugin.json", "requirements.txt",
 }
 
 # The invariant is about the *project's* code. An agent's own scratch space lives under

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "figma_mcp_design": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@impeterwayne/figma_mcp_design@latest"
+      ]
+    }
+  }
+}

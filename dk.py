@@ -2,7 +2,7 @@
 """
 dk -- inject the Antigravity DesignKit agent harness into any project.
 
-`kit/.agents/` (rules, skills, agents, hooks, mcp_config.json) lands at
+`kit/.agents/` (rules, skills, agents, hooks, plugins) lands at
 `<target>/.agents/`, and `kit/AGENTS.md` carries the delegation rule at the
 project root as a marker-delimited block so an existing `AGENTS.md` keeps its
 own content and `undo` / `remove` takes back only the block it added.
@@ -67,7 +67,7 @@ EXCLUDES = (
     MANIFEST_NAME,
 )
 
-MERGEABLE = ("hooks.json", "mcp_config.json")
+MERGEABLE = ("hooks.json",)
 
 PROFILES: dict[str, dict[str, list[str]]] = {
     "figma": {
@@ -160,13 +160,7 @@ def source_path(rel: str) -> Path:
 
 
 def render(rel: str) -> bytes:
-    src = source_path(rel)
-    data = src.read_bytes()
-    if rel == "mcp_config.json":
-        wanted = wanted_mcp()
-        servers = {n: spec for n, spec in source_mcp_servers().items() if n in wanted}
-        data = (json.dumps({"mcpServers": servers}, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    return data
+    return source_path(rel).read_bytes()
 
 
 def render_digest(rel: str) -> str:
@@ -216,6 +210,8 @@ def selected(rel: str, selection: dict) -> bool:
 
 
 def plan_files(selection: dict, include_hooks: bool, include_mcp: bool) -> list[str]:
+    plugin_dirs = mcp_plugin_dirs()
+    wanted = set(wanted_mcp()) if include_mcp else set()
     files = []
     for dirpath, dirnames, filenames in os.walk(SOURCE_AGENTS):
         dirnames[:] = [d for d in dirnames if not is_excluded(
@@ -229,7 +225,8 @@ def plan_files(selection: dict, include_hooks: bool, include_mcp: bool) -> list[
                 continue
             if rel.startswith("hooks/") and not include_hooks:
                 continue
-            if rel == "mcp_config.json" and not include_mcp:
+            pdir = plugin_dir_for_rel(rel)
+            if pdir in plugin_dirs and not (include_mcp and (set(plugin_dirs[pdir]) & wanted)):
                 continue
             if not selected(rel, selection):
                 continue
@@ -420,24 +417,98 @@ def strip_exclude_block(existing: str) -> str:
     return current
 
 
-def merged_text(rel: str, src: Path, dst: Path, ours: list[str] | None = None) -> str:
-    if rel == "mcp_config.json":
-        current = load_json(dst)
-        if current is None:
-            return render(rel).decode("utf-8")
-        servers, _ = sync_mcp_servers(current.get("mcpServers", {}), wanted_mcp(), ours or [])
-        return json.dumps({**current, "mcpServers": servers}, indent=2, ensure_ascii=False) + "\n"
+def update_git_exclude(
+    target: Path,
+    rel_files: list[str],
+    dry_run: bool,
+    only_if_present: bool = False,
+) -> tuple[str | None, int]:
+    """Update the dk exclude block in .git/info/exclude."""
+    exclude_path = git_exclude_file(target)
+    if not exclude_path:
+        return None, 0
+    existing_ex = exclude_path.read_text(encoding="utf-8") if exclude_path.is_file() else ""
+    if only_if_present and EXCLUDE_BLOCK_START not in existing_ex:
+        return None, 0
+    prefix = git_repo_prefix(target)
+    block, exclude_n = build_exclude_block(prefix, rel_files)
+    new_ex = splice_exclude_block(existing_ex, block)
+    if existing_ex == new_ex:
+        return "current", exclude_n
+    status = "would update" if dry_run else "updated"
+    if not dry_run:
+        exclude_path.parent.mkdir(parents=True, exist_ok=True)
+        with exclude_path.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(new_ex)
+    return status, exclude_n
+
+
+def merged_text(rel: str, src: Path, dst: Path) -> str:
     if rel == "hooks.json":
         return merge_json(src, dst, None)
     return src.read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------
-# MCP servers
+# MCP servers (packaged as plugins under .agents/plugins/<name>/)
 # --------------------------------------------------------------------------
 
-def source_mcp_servers() -> dict:
-    return (load_json(SOURCE_AGENTS / "mcp_config.json") or {}).get("mcpServers", {})
+def mcp_plugin_map() -> dict[str, tuple[str, dict]]:
+    """Map each kit MCP server name to (plugin_dir_name, server_spec)."""
+    plugins_root = SOURCE_AGENTS / "plugins"
+    mapping: dict[str, tuple[str, dict]] = {}
+    if not plugins_root.is_dir():
+        return mapping
+    for entry in sorted(plugins_root.iterdir()):
+        if not entry.is_dir() or entry.name.startswith("."):
+            continue
+        cfg = load_json(entry / "mcp_config.json") or {}
+        for name, spec in cfg.get("mcpServers", {}).items():
+            mapping[name] = (entry.name, spec)
+    return mapping
+
+
+def source_mcp_servers() -> dict[str, dict]:
+    return {name: spec for name, (_, spec) in mcp_plugin_map().items()}
+
+
+def mcp_plugin_dirs() -> dict[str, list[str]]:
+    """Map plugin_dir_name -> [server_names] for kit MCP plugins."""
+    dirs: dict[str, list[str]] = {}
+    for name, (pdir, _) in mcp_plugin_map().items():
+        dirs.setdefault(pdir, []).append(name)
+    return dirs
+
+
+def plugin_dir_for_rel(rel: str) -> str | None:
+    parts = rel.replace(os.sep, "/").split("/")
+    if len(parts) >= 3 and parts[0] == "plugins":
+        return parts[1]
+    return None
+
+
+def is_mcp_plugin_rel(rel: str) -> bool:
+    pdir = plugin_dir_for_rel(rel)
+    return pdir is not None and pdir in mcp_plugin_dirs()
+
+
+def mcp_plugin_files(server_names: list[str]) -> list[str]:
+    """Return sorted .agents/-relative file paths for the plugins backing `server_names`."""
+    mapping = mcp_plugin_map()
+    pdirs = sorted({mapping[n][0] for n in server_names if n in mapping})
+    files: list[str] = []
+    for pdir in pdirs:
+        root = SOURCE_AGENTS / "plugins" / pdir
+        if not root.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if not is_excluded(
+                os.path.relpath(os.path.join(dirpath, d), SOURCE_AGENTS))]
+            for fn in filenames:
+                rel = os.path.relpath(Path(dirpath) / fn, SOURCE_AGENTS).replace(os.sep, "/")
+                if not is_excluded(rel):
+                    files.append(rel)
+    return sorted(files)
 
 
 def available_mcp_servers() -> list[str]:
@@ -490,50 +561,65 @@ def wanted_mcp() -> list[str]:
     return [n for n in available_mcp_servers() if n in servers]
 
 
-def sync_mcp_servers(servers: dict, wanted: list[str], ours: list[str]) -> tuple[dict, dict[str, list[str]]]:
-    """`servers` with the kit's entries brought in line with `wanted`.
-
-    A wanted server missing from the config is added; one already there is refreshed
-    only when it is in `ours`, and an unwanted one is removed only when it is in
-    `ours` -- a same-named entry the project wrote itself is never touched.
-    """
-    out = dict(servers)
-    changes: dict[str, list[str]] = {"added": [], "refreshed": [], "removed": []}
-    for name, spec in source_mcp_servers().items():
-        if name in wanted:
-            if name not in out:
-                out[name] = spec
-                changes["added"].append(name)
-            elif name in ours and out[name] != spec:
-                out[name] = spec
-                changes["refreshed"].append(name)
-        elif name in out and name in ours:
-            del out[name]
-            changes["removed"].append(name)
-    return out, changes
-
-
 def describe_mcp_changes(changes: dict[str, list[str]], where: str) -> str:
     notes = [f"{verb} {', '.join(mcp_short(n) for n in names)}"
              for verb, names in changes.items() if names]
     return f"{'; '.join(notes)} in {where}" if notes else f"{where} already current"
 
 
-def sync_mcp_config(target_agents: Path, manifest: dict) -> str:
-    """Update the installed mcp_config.json in place and keep manifest digest current."""
-    rel = "mcp_config.json"
-    path = target_agents / rel
-    if rel not in manifest.get("files", {}) and not path.is_file():
-        return f"{rel} not installed (--no-mcp)"
-    current = load_json(path)
-    if current is None:
-        return f"skipped {rel} (not valid JSON)"
-    servers, changes = sync_mcp_servers(current.get("mcpServers", {}), wanted_mcp(),
-                                        available_mcp_servers())
-    if any(changes.values()):
-        write_json(path, {**current, "mcpServers": servers})
-    manifest.setdefault("files", {})[rel] = sha256(path)
-    return describe_mcp_changes(changes, rel)
+def sync_mcp_plugins(target: Path, target_agents: Path, manifest: dict) -> str:
+    """Install or remove kit MCP plugins under .agents/plugins/ and update manifest + git exclude."""
+    wanted = set(wanted_mcp())
+    changes: dict[str, list[str]] = {"added": [], "refreshed": [], "removed": []}
+    files_map = manifest.setdefault("files", {})
+    removed_any = False
+
+    for server_name in source_mcp_servers():
+        pfiles = mcp_plugin_files([server_name])
+        if server_name in wanted:
+            had_any = any((target_agents / rel).is_file() for rel in pfiles)
+            changed = False
+            for rel in pfiles:
+                dst = target_agents / rel
+                data = render(rel)
+                want = hashlib.sha256(data).hexdigest()
+                if not dst.is_file() or sha256(dst) != want:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(data)
+                    shutil.copymode(source_path(rel), dst)
+                    changed = True
+                files_map[rel] = sha256(dst)
+            if not had_any:
+                changes["added"].append(server_name)
+            elif changed:
+                changes["refreshed"].append(server_name)
+        else:
+            deleted = False
+            for rel in pfiles:
+                dst = target_agents / rel
+                if rel in files_map or (dst.is_file() and sha256(dst) == render_digest(rel)):
+                    if dst.is_file():
+                        dst.unlink()
+                        deleted = True
+                    files_map.pop(rel, None)
+            if deleted:
+                changes["removed"].append(server_name)
+                removed_any = True
+
+    legacy_rel = "mcp_config.json"
+    legacy_dst = target_agents / legacy_rel
+    if legacy_rel in files_map:
+        if not legacy_dst.is_file() or sha256(legacy_dst) == files_map[legacy_rel]:
+            if legacy_dst.is_file():
+                legacy_dst.unlink()
+                removed_any = True
+            files_map.pop(legacy_rel, None)
+
+    if removed_any:
+        prune_empty_dirs(target_agents)
+
+    update_git_exclude(target, list(files_map.keys()), dry_run=False, only_if_present=True)
+    return describe_mcp_changes(changes, "plugins/")
 
 
 def mcp_summary(enabled: list[str] | None) -> str:
@@ -648,8 +734,6 @@ def do_install(args, updating: bool) -> int:
         if rel in MERGEABLE and dst.is_file() and manifest is None:
             text = merged_text(rel, src, dst)
             merged.append(rel)
-        elif rel == "mcp_config.json" and dst.is_file():
-            text = merged_text(rel, src, dst, ours=available_mcp_servers())
 
         if not args.dry_run:
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -675,15 +759,22 @@ def do_install(args, updating: bool) -> int:
             digests[ROOT_DOC_KEY] = root_digest
 
     stale = []
+    removed_mcp = False
     if manifest:
         shipped = set(files) | {ROOT_DOC_KEY}
         for rel in manifest.get("files", {}):
-            if rel not in shipped and (target_agents / rel).is_file() and rel not in state["modified"]:
-                stale.append(rel)
-                if not args.dry_run and args.prune:
-                    (target_agents / rel).unlink()
+            if rel not in shipped and (target_agents / rel).is_file():
+                if is_mcp_plugin_rel(rel) or rel == "mcp_config.json":
+                    if rel not in protected:
+                        if not args.dry_run:
+                            (target_agents / rel).unlink()
+                        removed_mcp = True
+                elif rel not in state["modified"]:
+                    stale.append(rel)
+                    if not args.dry_run and args.prune:
+                        (target_agents / rel).unlink()
 
-    if stale and args.prune and not args.dry_run:
+    if ((stale and args.prune) or removed_mcp) and not args.dry_run:
         prune_empty_dirs(target_agents)
 
     if not args.dry_run:
@@ -693,25 +784,12 @@ def do_install(args, updating: bool) -> int:
     exclude_status = None
     exclude_n = 0
     if not args.no_git_exclude:
-        exclude_path = git_exclude_file(target)
-        if exclude_path:
-            prefix = git_repo_prefix(target)
-            all_exclude = set(files)
-            if manifest:
-                for rel in manifest.get("files", {}):
-                    if rel != ROOT_DOC_KEY and not rel.startswith("..") and (target_agents / rel).is_file():
-                        all_exclude.add(rel)
-            block, exclude_n = build_exclude_block(prefix, sorted(all_exclude))
-            existing_ex = exclude_path.read_text(encoding="utf-8") if exclude_path.is_file() else ""
-            new_ex = splice_exclude_block(existing_ex, block)
-            if existing_ex == new_ex:
-                exclude_status = "current"
-            else:
-                exclude_status = "would update" if args.dry_run else "updated"
-                if not args.dry_run:
-                    exclude_path.parent.mkdir(parents=True, exist_ok=True)
-                    with exclude_path.open("w", encoding="utf-8", newline="\n") as fh:
-                        fh.write(new_ex)
+        all_exclude = set(files)
+        if manifest:
+            for rel in manifest.get("files", {}):
+                if rel != ROOT_DOC_KEY and not rel.startswith("..") and (target_agents / rel).is_file():
+                    all_exclude.add(rel)
+        exclude_status, exclude_n = update_git_exclude(target, sorted(all_exclude), args.dry_run)
 
     verb = "would write" if args.dry_run else "wrote"
     print(f"dk {'update' if updating else 'init'} -> {target_agents}")
@@ -929,7 +1007,7 @@ def do_mcp(args) -> int:
     manifest["mcp_servers"] = wanted
     global MCP_SERVERS
     MCP_SERVERS = wanted
-    note = sync_mcp_config(target_agents, manifest)
+    note = sync_mcp_plugins(target, target_agents, manifest)
     write_json(target_agents / MANIFEST_NAME, manifest)
     print(f"{', '.join(mcp_short(n) for n in names)} {args.action}: {note}")
     print("restart the agent session to load the change")
@@ -991,12 +1069,12 @@ def do_list(args) -> int:
         print(f"  {name:<10} {counts}")
     print()
     print("mcp servers")
-    for name in source_mcp_servers():
+    for name, (pdir, _) in mcp_plugin_map().items():
         short = mcp_short(name)
         rule = ("on when design-analyzer or figma-builder ships" if short == "figma"
                 else "on when design-analyzer, asset-generator, or figma-builder ships" if short == "iconify"
                 else "on by default")
-        print(f"  {short:<10} {rule}")
+        print(f"  {short:<10} {rule} (plugins/{pdir})")
     return 0
 
 
