@@ -613,8 +613,6 @@ def do_install(args, updating: bool) -> int:
     target_agents = target / HARNESS_DIR
     if target_agents.resolve() == SOURCE_AGENTS.resolve():
         die("target is the kit source itself")
-    if target == REPO_ROOT:
-        die("the DesignKit repo keeps its payload in kit/ -- pass a target project directory")
 
     manifest = read_manifest(target_agents)
     existing = target_agents.exists()

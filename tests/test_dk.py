@@ -272,15 +272,20 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
 
         self.assertNotEqual(run_dk("mcp", "on", "bogus", cwd=self.target).returncode, 0)
 
-    def test_list_and_refuse_repo_root(self):
+    def test_list_repo_root_allowed_and_refuse_kit_source(self):
         res_list = run_dk("list")
         self.assertEqual(res_list.returncode, 0, res_list.stderr)
         self.assertIn("agents (7)", res_list.stdout)
         self.assertIn("skills (10)", res_list.stdout)
         self.assertIn("rules (3)", res_list.stdout)
 
-        res_root = run_dk("init", str(REPO_ROOT))
-        self.assertNotEqual(res_root.returncode, 0)
+        res_kit = run_dk("init", str(KIT_ROOT))
+        self.assertNotEqual(res_kit.returncode, 0)
+        self.assertIn("target is the kit source itself", res_kit.stderr)
+
+        res_root = run_dk("init", "--dry-run", "--force", cwd=REPO_ROOT)
+        self.assertEqual(res_root.returncode, 0, res_root.stderr)
+        self.assertIn(f"dk init -> {REPO_ROOT / '.agents'}", res_root.stdout)
 
     def test_worktree_add_installs_same_profile_and_mcp(self):
         (self.target / "README.md").write_text("init\n", encoding="utf-8")
@@ -304,7 +309,13 @@ class TestProfilesMcpAndWorktree(unittest.TestCase):
 
 class TestKitPayloadIntegrity(unittest.TestCase):
     def test_payload_structure_and_roster(self):
-        self.assertFalse((REPO_ROOT / ".agents").exists(), "root .agents/ must be moved into kit/.agents/")
+        tracked_agents = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "ls-files", ".agents"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        self.assertEqual(tracked_agents, "", "root .agents/ must be moved into kit/.agents/ and not tracked")
+        if (REPO_ROOT / ".agents").exists():
+            self.assertTrue((REPO_ROOT / ".agents" / ".dk.json").is_file(), "root .agents/ must only come from dk init")
         self.assertTrue((KIT_ROOT / "AGENTS.md").is_file())
         agents_text = (KIT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("<!-- dk:orchestrate:start -->", agents_text)
