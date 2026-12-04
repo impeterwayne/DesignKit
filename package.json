@@ -1,7 +1,7 @@
 {
   "name": "designkit-agy",
   "version": "1.0.0",
-  "description": "Injectable Antigravity design harness CLI (Figma pipeline, design tokens, brand, slides, and guardrails)",
+  "description": "Injectable design harness CLI for Antigravity, Claude Code and Codex (Figma pipeline, design tokens, brand, slides, and guardrails)",
   "main": "bin/dk.js",
   "bin": {
     "dk": "./bin/dk.js",
@@ -20,6 +20,8 @@
   },
   "keywords": [
     "antigravity",
+    "claude-code",
+    "codex",
     "design",
     "figma",
     "iconify",

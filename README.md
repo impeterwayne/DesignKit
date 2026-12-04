@@ -1,8 +1,8 @@
 # DesignKit (`dk`)
 
-> **Injectable Antigravity design harness CLI — Figma pipeline, Iconify & design tokens, brand/slide skills, and deterministic guardrails.**
+> **Injectable design harness CLI for Antigravity, Claude Code and Codex — Figma pipeline, Iconify & design tokens, brand/slide skills, and deterministic guardrails.**
 
-DesignKit packages a portable `.agents/` harness under `kit/` and injects it cleanly into any project via `dk` (`dk.py`) without polluting git status. It also houses the DesignKit crawler for Behance, Dribbble, Pinterest, Google Fonts, and Mobbin (`main.py`).
+DesignKit packages a portable `.agents/` harness under `kit/` and injects it cleanly into any project via `dk` (`dk.py`) without polluting git status. The kit is written once, for Antigravity, and rendered for Claude Code or Codex at install time (`--platform`). It also houses the DesignKit crawler for Behance, Dribbble, Pinterest, Google Fonts, and Mobbin (`main.py`).
 
 ---
 
@@ -41,6 +41,10 @@ dk init --profile brand
 
 # Install minimal profile (lean, loop, design-system + core agents)
 dk init --profile minimal
+
+# Install for Claude Code or Codex instead of Antigravity (any profile)
+dk init --platform claude
+dk init --platform codex --profile figma
 ```
 
 ### What `dk init` does
@@ -50,12 +54,30 @@ dk init --profile minimal
 
 ---
 
+## Platforms (`--platform`)
+
+| | `antigravity` *(default)* | `claude` | `codex` |
+| :--- | :--- | :--- | :--- |
+| Harness | `.agents/` | `.claude/` | `.agents/` (skills, rules, hooks, scripts) |
+| Root doc | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md`, with `rules/*.md` inlined (Codex has no rules dir) |
+| Agents | `.agents/agents/*.md` | `.claude/agents/*.md` (tools mapped; `claude --agent orchestrator` plans) | `.codex/agents/*.toml`; the session itself is the orchestrator |
+| Hooks | `.agents/hooks.json` | `.claude/settings.local.json` (`settings.json` with `--no-git-exclude`) | `.codex/hooks.json` |
+| MCP servers | `.agents/plugins/*/` | `.mcp.json` | marked block in `.codex/config.toml` |
+
+- **One kit, rendered per host.** Tool names in prose and agent tool lists are rewritten (`view_file` → `Read` / `cat`, `invoke_subagent` → `Agent` / `spawn_agent`, ...), and for Claude `.agents/` paths become `.claude/`.
+- **Hooks run unchanged.** Claude and Codex call `hooks/host_adapter.py <claude|codex> <Event> <script>`, which translates the host's hook payload to Antigravity's, runs `stop_verifier.py` / `write_guard.py` in-process, and translates the verdict back. It fails open.
+- **Your config is kept.** `dk` merges into `settings*.json`, `.mcp.json`, `.codex/hooks.json` and `.codex/config.toml`; a same-named MCP server you defined yourself wins, and `undo` removes only what `dk` added (deleting a file only if `dk` created it and nothing else is left). Config files `dk` created are git-excluded with the rest.
+- **One `.agents/` host per project.** Antigravity and Codex share `.agents/` and `AGENTS.md`, so a project carries one of them; `dk update --platform codex --prune` (or `antigravity`) switches in place. Claude installs alongside either; pass `--platform` to `update`/`status`/`undo`/`mcp` when more than one is installed.
+- **Codex needs two one-time approvals:** trust the project (Codex ignores `.codex/` — agents, hooks, MCP — in an untrusted project), then approve the kit's hooks in `/hooks`. Hook commands locate the adapter with `git rev-parse --show-toplevel`.
+
+---
+
 ## CLI Reference
 
 | Command | Description |
 | :--- | :--- |
 | `dk init [target]` | Injects the kit into `target` (default: `.`). |
-| `dk update [target]` | Re-syncs kit files while preserving your local edits. |
+| `dk update [target]` | Re-syncs kit files while preserving your local edits (keeps the installed platform and profile). |
 | `dk update [target] --prune` | Updates and removes files no longer in the active profile. |
 | `dk status [target]` | Shows installed commit, MCP state, `AGENTS.md` status, and drifted files. |
 | `dk undo [target]` | Cleanly reverses `init`, restoring `AGENTS.md` and `.git/info/exclude` (`remove` / `undo-init` aliases). |
@@ -64,7 +86,7 @@ dk init --profile minimal
 | `dk worktree add <path> [git args]` | Runs `git worktree add`, then installs the same kit profile and MCP selection into the new worktree. |
 | `dk crawl [crawler options]` | Runs the Behance, Dribbble, Pinterest, Google Fonts & Mobbin crawler (`main.py`), defaulting `--output-dir` to `./output`. |
 
-Flags: `--profile {full,figma,brand,minimal}`, `--skills <names>`, `--agents <names>`, `--rules <names>`, `--no-skills`, `--no-agents`, `--no-rules`, `--no-hooks`, `--mcp <names|none>`, `--no-mcp`, `--no-agents-md`, `--no-git-exclude`, `--force`, `--overwrite-local`, `--prune`, `-n/--dry-run`.
+Flags: `--platform {antigravity,claude,codex}`, `--profile {full,figma,brand,minimal}`, `--skills <names>`, `--agents <names>`, `--rules <names>`, `--no-skills`, `--no-agents`, `--no-rules`, `--no-hooks`, `--mcp <names|none>`, `--no-mcp`, `--no-agents-md`, `--no-git-exclude`, `--force`, `--overwrite-local`, `--prune`, `-n/--dry-run`.
 
 ---
 
@@ -100,7 +122,7 @@ Flags: `--profile {full,figma,brand,minimal}`, `--skills <names>`, `--agents <na
 
 ## Kit Development & Tests
 
-All kit payload source files live under `kit/` (`kit/AGENTS.md` and `kit/.agents/`).
+All kit payload source files live under `kit/` (`kit/AGENTS.md` and `kit/.agents/`). `kit/hosts/` holds files only the Claude and Codex installs ship (the hook adapter); per-host wording edits live in `dk.py` (`*_ROOT_DOC_EDITS`, `PROSE_EDITS`), and a test fails if the kit text they match changes.
 
 ```bash
 python3 -m unittest -v tests/test_dk.py

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import site
 import subprocess
 import sys
@@ -423,6 +424,379 @@ class TestKitPayloadIntegrity(unittest.TestCase):
         ):
             res = subprocess.run([sys.executable, str(script), "--self-test"], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"{script}:\n{res.stdout}{res.stderr}")
+
+
+ANTIGRAVITY_TOOLS = (
+    "view_file", "write_to_file", "replace_file_content", "multi_replace_file_content",
+    "grep_search", "list_dir", "run_command", "invoke_subagent", "TypeName",
+)
+GOALS = [{
+    "id": "g1", "objective": "o", "deliverables": ["a.html"],
+    "criteria": [{"pass_condition": "exit 0", "scenario": "true", "expected_evidence": "exit code 0"}],
+    "constraints": [], "stop_when": "done",
+}]
+
+
+class HostPlatformBase(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.target = Path(self.temp_dir.name)
+        subprocess.run(["git", "init"], cwd=self.target, capture_output=True, check=True)
+        # Hooks run in-process from the adapter; a fresh HOME keeps write_guard from
+        # reading this machine's Antigravity transcripts.
+        self.home = self.target / "_home"
+        self.home.mkdir()
+        self.env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home)}
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def dk(self, *args, ok=True):
+        res = run_dk(*args, cwd=self.target)
+        if ok:
+            self.assertEqual(res.returncode, 0, f"dk {' '.join(args)}:\n{res.stdout}{res.stderr}")
+        return res
+
+    def hook(self, adapter: Path, *argv, payload: dict, env: dict | None = None) -> dict:
+        res = subprocess.run([sys.executable, str(adapter), *argv], input=json.dumps(payload),
+                             cwd=self.target, capture_output=True, text=True, env=env or self.env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return json.loads(res.stdout) if res.stdout.strip() else {}
+
+    def open_loop(self, loop_py: Path, session: str) -> None:
+        goals = self.target / "_goals.json"
+        goals.write_text(json.dumps(GOALS), encoding="utf-8")
+        res = subprocess.run([sys.executable, str(loop_py), "create-goals", "--session", session,
+                              "--brief", "t", "--goals-json", str(goals), "--json"],
+                             cwd=self.target, capture_output=True, text=True, env=self.env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def excluded(self, rel: str) -> bool:
+        return subprocess.run(["git", "check-ignore", "-q", rel], cwd=self.target).returncode == 0
+
+    def assert_prose_rewritten(self, root: Path, forbidden: str) -> None:
+        for path in root.rglob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            for tool in ANTIGRAVITY_TOOLS:
+                self.assertNotRegex(text, rf"\b{tool}\b", f"{path} still says {tool}")
+            self.assertNotIn("agy --agent", text, str(path))
+            self.assertNotRegex(text, forbidden, str(path))
+
+
+class TestClaudePlatform(HostPlatformBase):
+    def test_layout_rendering_and_exclusion(self):
+        res = self.dk("init", "--platform", "claude")
+        self.assertIn("platform     claude", res.stdout)
+        claude = self.target / ".claude"
+        self.assertEqual(json.loads((claude / ".dk.json").read_text(encoding="utf-8"))["platform"], "claude")
+        for rel in ("skills/lean/SKILL.md", "rules/design.md", "agents/oracle.md",
+                    "hooks/host_adapter.py", "hooks/stop_verifier.py", "scripts/loop.py"):
+            self.assertTrue((claude / rel).is_file(), rel)
+        self.assertFalse((claude / "hooks.json").exists())
+        self.assertFalse((claude / "plugins").exists())
+        self.assertFalse((self.target / ".agents").exists())
+        self.assertFalse((self.target / "AGENTS.md").exists())
+
+        claude_md = (self.target / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("<!-- dk:orchestrate:start -->", claude_md)
+        self.assertIn("`.claude/rules/design.md`", claude_md)
+        self.assertIn("Several `Agent` calls in one message run in parallel", claude_md)
+        self.assert_prose_rewritten(claude, r"(?<![\w.~])\.agents/")
+        self.assertNotRegex(claude_md, r"(?<![\w.])\.agents/")
+
+        oracle = (claude / "agents" / "oracle.md").read_text(encoding="utf-8")
+        self.assertIn("tools: Read, Grep, Glob\n", oracle)
+        self.assertNotIn("subagent:", oracle)
+        orchestrator = (claude / "agents" / "orchestrator.md").read_text(encoding="utf-8")
+        self.assertIn("claude --agent orchestrator", orchestrator)
+        self.assertIn("tools: Read, Grep, Glob, Agent\n", orchestrator)
+        self.assertNotIn("mainAgent", orchestrator)
+
+        settings = json.loads((claude / "settings.local.json").read_text(encoding="utf-8"))
+        commands = [h["command"] for entries in settings["hooks"].values() for e in entries for h in e["hooks"]]
+        self.assertTrue(any("host_adapter.py\" claude SessionStart" in c for c in commands))
+        self.assertTrue(any("host_adapter.py\" claude Stop stop_verifier.py" in c for c in commands))
+        self.assertFalse(any("write_guard" in c for c in commands))  # disabled in hooks.json
+        self.assertTrue(all(c.endswith("|| true") for c in commands))
+        self.assertFalse((claude / "settings.json").exists())
+        mcp = json.loads((self.target / ".mcp.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(mcp["mcpServers"]), {"figma_mcp_design", "iconify"})
+
+        for rel in (".claude/agents/oracle.md", ".claude/settings.local.json", ".mcp.json", ".claude/.dk.json"):
+            self.assertTrue(self.excluded(rel), rel)
+        status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=self.target,
+                                capture_output=True, text=True, check=True).stdout
+        self.assertEqual(sorted(line[3:] for line in status.splitlines() if not line[3:].startswith("_")),
+                         ["CLAUDE.md"])
+
+        st = self.dk("status").stdout
+        self.assertIn("platform claude", st)
+        self.assertIn("hooks        wired in .claude/settings.local.json", st)
+        self.assertIn("0 stale vs source", st)
+
+    def test_project_config_survives_install_and_undo(self):
+        claude = self.target / ".claude"
+        claude.mkdir()
+        mine = {"permissions": {"allow": ["Bash(ls:*)"]},
+                "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
+        (claude / "settings.local.json").write_text(json.dumps(mine), encoding="utf-8")
+        (self.target / ".mcp.json").write_text(json.dumps({"mcpServers": {"iconify": {"command": "mine"}}}),
+                                               encoding="utf-8")
+        (claude / "agents").mkdir()
+        (claude / "agents" / "oracle.md").write_text("my oracle\n", encoding="utf-8")
+        (self.target / "CLAUDE.md").write_text("# Mine\n", encoding="utf-8")
+
+        res = self.dk("init", "--platform", "claude")
+        self.assertIn("kept yours   agents/oracle.md", res.stdout)
+        self.assertEqual((claude / "agents" / "oracle.md").read_text(encoding="utf-8"), "my oracle\n")
+        settings = json.loads((claude / "settings.local.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings["permissions"], mine["permissions"])
+        self.assertEqual(len(settings["hooks"]["Stop"]), 2)
+        servers = json.loads((self.target / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+        self.assertEqual(servers["iconify"], {"command": "mine"})  # the project's entry wins
+        self.assertIn("figma_mcp_design", servers)
+
+        self.dk("mcp", "off", "figma", "iconify")
+        servers = json.loads((self.target / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+        self.assertEqual(servers, {"iconify": {"command": "mine"}})
+
+        self.dk("undo")
+        self.assertEqual(json.loads((claude / "settings.local.json").read_text(encoding="utf-8")), mine)
+        self.assertEqual(json.loads((self.target / ".mcp.json").read_text(encoding="utf-8")),
+                         {"mcpServers": {"iconify": {"command": "mine"}}})
+        self.assertEqual((self.target / "CLAUDE.md").read_text(encoding="utf-8").strip(), "# Mine")
+        self.assertEqual((claude / "agents" / "oracle.md").read_text(encoding="utf-8"), "my oracle\n")
+        self.assertFalse((claude / ".dk.json").exists())
+
+    def test_committed_install_wires_settings_json(self):
+        self.dk("init", "--platform", "claude", "--profile", "minimal", "--no-git-exclude")
+        claude = self.target / ".claude"
+        self.assertIn("hooks", json.loads((claude / "settings.json").read_text(encoding="utf-8")))
+        self.assertFalse((claude / "settings.local.json").exists())
+        self.assertFalse(self.excluded(".claude/agents/oracle.md"))
+        self.dk("undo")
+        self.assertFalse((claude / "settings.json").exists())
+        self.assertFalse(claude.exists())
+
+    def test_adapter_translates_hooks(self):
+        self.dk("init", "--platform", "claude", "--profile", "minimal")
+        claude = self.target / ".claude"
+        adapter = claude / "hooks" / "host_adapter.py"
+        session = "3f0e8c1a-claude-session"
+
+        write = {"session_id": session, "tool_name": "Write",
+                 "tool_input": {"file_path": str(self.target / "x.css"), "content": "a{}"}}
+        denied = self.hook(adapter, "claude", "PreToolUse", "write_guard.py", payload=write)
+        hso = denied["hookSpecificOutput"]
+        self.assertEqual(hso["permissionDecision"], "deny")
+        self.assertIn("Agent(subagent_type='executor')", hso["permissionDecisionReason"])
+        self.assertIn(".claude/hooks/write_guard.py --off", hso["permissionDecisionReason"])
+        self.assertEqual(self.hook(adapter, "claude", "PreToolUse", "write_guard.py",
+                                   payload={**write, "agent_id": "a1", "agent_type": "executor"}), {})
+        md = {**write, "tool_input": {"file_path": str(self.target / "notes.md"), "content": "x"}}
+        self.assertEqual(self.hook(adapter, "claude", "PreToolUse", "write_guard.py", payload=md), {})
+
+        stop = {"session_id": session, "transcript_path": None, "stop_hook_active": False}
+        self.assertEqual(self.hook(adapter, "claude", "Stop", "stop_verifier.py", payload=stop), {})
+        self.open_loop(claude / "scripts" / "loop.py", session)
+        blocked = self.hook(adapter, "claude", "Stop", "stop_verifier.py", payload=stop)
+        self.assertEqual(blocked["decision"], "block")
+        self.assertIn(".claude/scripts/loop.py checkpoint", blocked["reason"])
+
+        env_file = self.target / "_env"
+        self.hook(adapter, "claude", "SessionStart", payload={"session_id": session},
+                  env={**self.env, "CLAUDE_ENV_FILE": str(env_file)})
+        self.assertEqual(env_file.read_text(encoding="utf-8"), f"export AGY_CONVERSATION_ID={session}\n")
+        self.assertEqual(list(claude.rglob("__pycache__")), [])
+
+    def test_coexists_with_antigravity(self):
+        self.dk("init", "--profile", "minimal")
+        self.dk("init", "--platform", "claude", "--profile", "minimal")
+        ambiguous = self.dk("status", ok=False)
+        self.assertNotEqual(ambiguous.returncode, 0)
+        self.assertIn("pass --platform", ambiguous.stderr)
+        exclude = (self.target / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+        self.assertIn("# <!-- dk:exclude:start -->", exclude)
+        self.assertIn("# <!-- dk:exclude:claude:start -->", exclude)
+
+        self.dk("undo", "--platform", "claude")
+        self.assertFalse((self.target / ".claude").exists())
+        self.assertFalse((self.target / "CLAUDE.md").exists())
+        exclude = (self.target / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+        self.assertNotIn("dk:exclude:claude", exclude)
+        self.assertIn("/.agents/.dk.json", exclude)
+        self.assertIn("platform antigravity", self.dk("status").stdout)
+
+
+class TestCodexPlatform(HostPlatformBase):
+    def test_layout_rendering_and_exclusion(self):
+        res = self.dk("init", "--platform", "codex", "--profile", "figma")
+        self.assertIn("platform     codex", res.stdout)
+        agents_dir = self.target / ".agents"
+        codex = self.target / ".codex"
+        self.assertEqual(json.loads((agents_dir / ".dk.json").read_text(encoding="utf-8"))["platform"], "codex")
+        for rel in ("skills/icon-search/SKILL.md", "rules/pipeline.md", "hooks/host_adapter.py",
+                    "scripts/loop.py"):
+            self.assertTrue((agents_dir / rel).is_file(), rel)
+        self.assertFalse((agents_dir / "agents").exists())
+        self.assertFalse((agents_dir / "hooks.json").exists())
+        self.assertFalse((agents_dir / "plugins").exists())
+
+        import tomllib
+        toml_agents = {p.stem: tomllib.loads(p.read_text(encoding="utf-8"))
+                       for p in (codex / "agents").glob("*.toml")}
+        # orchestrator is the session itself on Codex (mainAgent), never a spawnable agent
+        self.assertEqual(set(toml_agents), {"explore", "icon-scout", "oracle", "design-analyzer",
+                                            "asset-generator", "figma-builder"})
+        for name, spec in toml_agents.items():
+            # Codex agent files deny unknown fields
+            self.assertEqual(set(spec), {"name", "description", "developer_instructions"}, name)
+            self.assertEqual(spec["name"], name)
+            self.assertTrue(spec["description"].strip())
+            for tool in ANTIGRAVITY_TOOLS:
+                self.assertNotRegex(spec["developer_instructions"], rf"\b{tool}\b", name)
+        self.assertIn("You are read-only", toml_agents["explore"]["developer_instructions"])
+        self.assertNotIn("You are read-only", toml_agents["asset-generator"]["developer_instructions"])
+        self.assertIn("`$icon-search`", toml_agents["icon-scout"]["developer_instructions"])
+
+        agents_md = (self.target / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("# Always-on rules", agents_md)
+        for rule in ("design", "pipeline", "lean"):
+            self.assertIn(f"<!-- .agents/rules/{rule}.md -->", agents_md)
+        self.assertNotIn("trigger: always_on", agents_md)
+        self.assertIn("`spawn_agent`", agents_md)
+        self.assertLess(len(agents_md.encode("utf-8")), 32 * 1024)
+        # (some skills carry their own `.claude/skills/...` paths from upstream; only ours matter)
+        self.assert_prose_rewritten(agents_dir, r"\.claude/(rules|agents|hooks|scripts)/")
+        self.assertEqual(agents_md.count("<!-- dk:orchestrate:start -->"), 1)
+
+        hooks = json.loads((codex / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        self.assertEqual(set(hooks), {"Stop"})
+        command = hooks["Stop"][0]["hooks"][0]["command"]
+        self.assertIn("git rev-parse --show-toplevel", command)
+        self.assertIn('.agents/hooks/host_adapter.py" codex Stop stop_verifier.py', command)
+        config = tomllib.loads((codex / "config.toml").read_text(encoding="utf-8"))
+        self.assertEqual(set(config["mcp_servers"]), {"figma_mcp_design", "iconify"})
+
+        for rel in (".agents/rules/lean.md", ".codex/agents/oracle.toml", ".codex/hooks.json",
+                    ".codex/config.toml", ".agents/.dk.json"):
+            self.assertTrue(self.excluded(rel), rel)
+        st = self.dk("status").stdout
+        self.assertIn("platform codex", st)
+        self.assertIn("AGENTS.md    block current", st)
+        self.assertIn("hooks        wired in .codex/hooks.json", st)
+        self.assertIn("0 stale vs source", st)
+
+        self.dk("undo")
+        self.assertFalse(agents_dir.exists())
+        self.assertFalse(codex.exists())
+        self.assertFalse((self.target / "AGENTS.md").exists())
+
+    def test_project_config_and_skills_survive(self):
+        codex = self.target / ".codex"
+        codex.mkdir()
+        config = 'model = "gpt-x"\n\n[mcp_servers.iconify]\ncommand = "mine"\n\n[tui]\nfoo = 1\n'
+        (codex / "config.toml").write_text(config, encoding="utf-8")
+        skill = self.target / ".agents" / "skills" / "mine" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: mine\ndescription: mine\n---\n", encoding="utf-8")
+
+        self.dk("init", "--platform", "codex")
+        import tomllib
+        merged = tomllib.loads((codex / "config.toml").read_text(encoding="utf-8"))
+        self.assertEqual(merged["model"], "gpt-x")
+        self.assertEqual(merged["tui"], {"foo": 1})
+        self.assertEqual(merged["mcp_servers"]["iconify"], {"command": "mine"})
+        self.assertIn("figma_mcp_design", merged["mcp_servers"])
+        self.assertFalse(self.excluded(".codex/config.toml"))  # the project's file, not ours
+
+        self.dk("mcp", "off", "figma")
+        self.assertNotIn("figma_mcp_design",
+                         tomllib.loads((codex / "config.toml").read_text(encoding="utf-8"))["mcp_servers"])
+        self.dk("mcp", "on", "figma")
+        self.assertIn("figma_mcp_design",
+                      tomllib.loads((codex / "config.toml").read_text(encoding="utf-8"))["mcp_servers"])
+
+        self.dk("undo")
+        self.assertEqual((codex / "config.toml").read_text(encoding="utf-8"), config)
+        self.assertTrue(skill.is_file())
+        self.assertFalse((codex / "hooks.json").exists())
+        self.assertFalse((codex / "agents").exists())
+
+    def test_adapter_gates_apply_patch_and_stop(self):
+        self.dk("init", "--platform", "codex", "--profile", "minimal")
+        adapter = self.target / ".agents" / "hooks" / "host_adapter.py"
+        session = "8d2b5c7e-codex-session"
+        patch = ("*** Begin Patch\n*** Update File: docs/notes.md\n@@\n-a\n+b\n"
+                 "*** Add File: src/theme.css\n+a{}\n*** End Patch\n")
+        call = {"session_id": session, "cwd": str(self.target), "tool_name": "apply_patch",
+                "tool_input": {"command": patch}}
+        denied = self.hook(adapter, "codex", "PreToolUse", "write_guard.py", payload=call)
+        reason = denied["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("theme.css", reason)
+        self.assertIn("spawn_agent(agent_type='executor')", reason)
+        self.assertEqual(self.hook(adapter, "codex", "PreToolUse", "write_guard.py",
+                                   payload={**call, "agent_id": "a1", "agent_type": "executor"}), {})
+        prose_only = {**call, "tool_input": {"command": patch.split("*** Add File")[0] + "*** End Patch\n"}}
+        self.assertEqual(self.hook(adapter, "codex", "PreToolUse", "write_guard.py", payload=prose_only), {})
+
+        # Codex exports no session id to the shell, so the Stop gate finds the loop
+        # by the session id the loop was created under.
+        stop = {"session_id": session, "cwd": str(self.target), "transcript_path": None,
+                "stop_hook_active": False}
+        self.assertEqual(self.hook(adapter, "codex", "Stop", "stop_verifier.py", payload=stop), {})
+        self.open_loop(self.target / ".agents" / "scripts" / "loop.py", session)
+        self.assertEqual(self.hook(adapter, "codex", "Stop", "stop_verifier.py", payload=stop)["decision"],
+                         "block")
+
+        # The wired command finds the adapter from any subdirectory of the repo. (A fresh
+        # loop: a second Stop without ledger progress is let through as stuck, by design.)
+        fresh = "8d2b5c7e-codex-session-2"
+        self.open_loop(self.target / ".agents" / "scripts" / "loop.py", fresh)
+        command = json.loads((self.target / ".codex" / "hooks.json").read_text(encoding="utf-8"))[
+            "hooks"]["Stop"][0]["hooks"][0]["command"]
+        sub = self.target / "deep" / "dir"
+        sub.mkdir(parents=True)
+        res = subprocess.run(["sh", "-c", command], input=json.dumps({**stop, "session_id": fresh}), cwd=sub,
+                             capture_output=True, text=True, env=self.env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["decision"], "block")
+
+    def test_shares_agents_dir_with_antigravity(self):
+        self.dk("init", "--profile", "minimal")
+        clash = self.dk("init", "--platform", "codex", ok=False)
+        self.assertNotEqual(clash.returncode, 0)
+        self.assertIn("dk update --platform codex --prune", clash.stderr)
+
+        self.dk("update", "--platform", "codex", "--prune")
+        self.assertFalse((self.target / ".agents" / "agents").exists())
+        self.assertFalse((self.target / ".agents" / "hooks.json").exists())
+        self.assertTrue((self.target / ".codex" / "agents" / "oracle.toml").is_file())
+        self.assertIn("platform codex", self.dk("status").stdout)  # detected, no flag
+
+        self.dk("update", "--platform", "antigravity", "--prune")
+        self.assertTrue((self.target / ".agents" / "agents" / "oracle.md").is_file())
+        self.assertFalse((self.target / ".codex").exists())
+        self.assertIn("platform antigravity", self.dk("status").stdout)
+
+
+class TestHostRenderingSource(unittest.TestCase):
+    """The sentence edits match the kit's text, so they cannot silently stop applying."""
+
+    def test_root_doc_edits_match_the_kit(self):
+        source = (KIT_ROOT / "AGENTS.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+        for old, _ in (*dk.CLAUDE_ROOT_DOC_EDITS, *dk.CODEX_ROOT_DOC_EDITS):
+            self.assertIn(old, source)
+        texts = [p.read_text(encoding="utf-8") for p in KIT_AGENTS.rglob("*.md")] + [source]
+        for edits in dk.PROSE_EDITS.values():
+            for pattern, _ in edits:
+                self.assertTrue(any(re.search(pattern, t) for t in texts), pattern)
+
+    def test_toml_string_round_trips(self):
+        import tomllib
+        for value in ("plain", "multi\nline 'quoted' \\ back", "has ''' triple\nline", "tab\tcr\r\nx"):
+            self.assertEqual(tomllib.loads("v = " + dk.toml_string(value))["v"], value)
 
 
 class TestCrawlSubcommand(unittest.TestCase):
